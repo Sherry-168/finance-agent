@@ -3,7 +3,7 @@
 第二周统一口径（week2-plan P0-5）：Plotly + gr.Plot。
 主题三要素：透明背景 / 统一色板 / 中文显式字体（否则容器里变方块）。
 
-文件尾部保留第一周的 ECharts iframe 方案作为离线降级参考，统计页已不再引用。
+文件尾部保留第一周的 ECharts iframe 方案作为历史参考，已标记废弃，统计页不再引用。
 """
 
 import html
@@ -11,13 +11,24 @@ import json
 
 import plotly.graph_objects as go
 
-PLOTLY_FONT = "-apple-system, PingFang SC, Microsoft YaHei, Noto Sans SC, sans-serif"
-# v2.2 色板：统一取自深青绿 5 阶 + 中性灰，红/黄只作末位语义点缀
+# 字体三栈：与 theme.py / style.css 的设计令牌一致，全部本地字体、离线可用
+# --font-sans / --font-num / --font-title
+FONT_SANS = "'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', -apple-system, 'Segoe UI', sans-serif"
+FONT_NUM = "'Bahnschrift', 'DIN Alternate', 'Roboto Condensed', Consolas, monospace"
+FONT_TITLE = "'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'SimSun', serif"
+PLOTLY_FONT = FONT_SANS  # 保留旧名以兼容既有引用
+
+# 类别 8 色：与 style.css --fa-cat-* 方案新色值完全一致
 CHART_PALETTE = [
-    "#0F9D8A", "#14B8A6", "#2DD4BF", "#104A44",
-    "#6B7280", "#9CA3AF", "#F5C26B", "#E05B5B",
+    "#0E7C69", "#2F6FB0", "#B4422E", "#6C5BA8",
+    "#4B5A53", "#9C4A5A", "#3D7A8C", "#8A6A3B",
 ]
-_TEXT, _TEXT_2 = "#1F2937", "#6B7280"
+_TEXT, _TEXT_2 = "#1F2A26", "#3C4A44"
+_GRID = "#D8D0C0"
+# 折线填充回退色（墨绿静态值）。渐变由 Scatter.fillgradient 实现：
+# requirements 锁定 plotly>=5.24，fillgradient 自 5.6 起支持，无需升级依赖；
+# 线性自上而下，上浓下淡 rgba(15,107,92,.30) → rgba(15,107,92,.02)。
+_TEAL_FILL = "rgba(15,107,92,0.13)"
 
 
 def _chart_layout(fig: "go.Figure", legend: bool = False) -> "go.Figure":
@@ -25,9 +36,21 @@ def _chart_layout(fig: "go.Figure", legend: bool = False) -> "go.Figure":
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         font={"family": PLOTLY_FONT, "size": 12, "color": _TEXT},
-        margin={"l": 10, "r": 10, "t": 14, "b": 10},
+        margin={"l": 40, "r": 16, "t": 20, "b": 40},
         showlegend=legend,
+        hovermode="closest",
     )
+    if legend:
+        fig.update_layout(
+            legend={
+                "orientation": "h",
+                "y": -0.12,
+                "x": 0.5,
+                "xanchor": "center",
+                "tracegroupgap": 24,
+                "font": {"size": 11, "color": _TEXT_2},
+            }
+        )
     return fig
 
 
@@ -42,12 +65,15 @@ def empty_figure(text: str) -> "go.Figure":
 
 
 def pie_figure(items: list) -> "go.Figure":
-    """类别占比环图；占比 <3% 的类别合并为「其他」（B6），标签「类别 12.3%」。"""
+    """类别占比环图；占比 <3% 的类别合并为「其他」，图例保证颜色与类别可对应。"""
     threshold = 0.03
+    grand = sum(float(item.get("total") or 0) for item in items)
     labels, values, other_total = [], [], 0.0
     for item in sorted(items, key=lambda x: float(x.get("total") or 0), reverse=True):
         total = float(item.get("total") or 0)
         ratio = float(item.get("ratio") or 0)
+        if not ratio and grand:
+            ratio = total / grand
         if ratio and ratio < threshold:
             other_total += total
         else:
@@ -65,12 +91,30 @@ def pie_figure(items: list) -> "go.Figure":
             hole=0.42,
             sort=False,
             marker={"colors": CHART_PALETTE, "line": {"color": "#fff", "width": 2}},
-            texttemplate="%{label} %{percent:.1%}",
-            textposition="outside",
+            texttemplate="%{label}<br>%{percent:.1%}",
+            textposition="auto",
+            insidetextorientation="radial",
+            automargin=True,
             hovertemplate="%{label}：¥%{value:,.2f}（%{percent:.1%}）<extra></extra>",
         )
     )
-    return _chart_layout(fig)
+    _chart_layout(fig, legend=True)
+    fig.update_layout(margin={"l": 8, "r": 8, "t": 20, "b": 56})
+    # 环心合计文字：从 items 的 total 求和得出；无箭头，不改动 label / hovertemplate / pull
+    fig.add_annotation(
+        x=0.5,
+        y=0.5,
+        xref="paper",
+        yref="paper",
+        text=(
+            f"<span style='font-size:18px;color:{_TEXT}'>¥{grand:,.0f}</span>"
+            "<br><span style='font-size:10px;color:#3C4A44'>本月支出</span>"
+        ),
+        showarrow=False,
+        align="center",
+        font={"family": FONT_NUM, "size": 18, "color": _TEXT},
+    )
+    return fig
 
 
 def trend_figure(items: list) -> "go.Figure":
@@ -87,20 +131,40 @@ def trend_figure(items: list) -> "go.Figure":
             customdata=counts,
             mode="lines+markers" if len(dates) <= 31 else "lines",
             line={"color": CHART_PALETTE[0], "width": 2.4, "shape": "spline"},
-            marker={"size": 6},
+            marker={"size": 6, "color": CHART_PALETTE[0]},
             fill="tozeroy",
-            fillcolor="rgba(47,107,255,0.10)",
+            fillcolor=_TEAL_FILL,
+            fillgradient={
+                "type": "vertical",
+                "colorscale": [
+                    [0, "rgba(15,107,92,0.30)"],
+                    [1, "rgba(15,107,92,0.02)"],
+                ],
+            },
             hovertemplate="%{x} · ¥%{y:,.2f} · %{customdata} 笔<extra></extra>",
         )
     )
-    fig.update_xaxes(showgrid=False, tickformat="%m-%d", tickfont={"size": 10, "color": _TEXT_2})
+    fig.update_xaxes(
+        showgrid=False,
+        tickformat="%m-%d",
+        tickangle=0,
+        nticks=8,
+        automargin=True,
+        tickfont={"size": 12, "color": _TEXT_2},
+    )
     fig.update_yaxes(
-        tickprefix="¥", gridcolor="#EEF1F5", tickfont={"size": 10, "color": _TEXT_2}
+        tickprefix="¥",
+        gridcolor=_GRID,
+        nticks=6,
+        automargin=True,
+        tickfont={"size": 12, "color": _TEXT_2},
     )
     return _chart_layout(fig)
 
 
-# ------------------------------------------------------------------ ECharts 遗留方案（离线降级参考，统计页未引用）
+# ------------------------------------------------------------------ 已废弃：ECharts 遗留方案
+# DEPRECATED / 不要在统计页或新代码中调用以下函数。
+# 保留仅为历史参考；其色板与当前设计令牌不同，后续会被删除。
 # Gradio 的 gr.HTML 通过 innerHTML 注入，<script> 不会执行，
 # 因此图表统一放在 <iframe srcdoc> 里运行；ECharts 走 CDN，
 # 加载失败（离线评审）时自动降级为纯 CSS 条形视图，数据不丢失。

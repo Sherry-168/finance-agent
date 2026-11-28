@@ -371,15 +371,29 @@ def transcribe_voice(audio_path, history: list):
             text = f"语音识别失败：{exc.message}。请直接打字输入。"
             return (history or []) + [{"role": "assistant", "content": c.tip(text, kind="error")}], gr.update(), gr.update(value=None)
 
-    text = (result.get("text") or "").strip()
-    if not text:
-        tip = c.tip("没有识别到内容，请离麦克风近一点重试，或直接打字。", kind="warn")
-        return (history or []) + [{"role": "assistant", "content": tip}], gr.update(), gr.update(value=None)
-
-    bubble = f"🎙 已转写：**{text}**\n\n请核对文字（可直接修改输入框），确认无误后点发送。"
+    # 新版 /voice 直接返回完整草稿；action=clarify / reject 时只出 AI 反问气泡
+    action = result.get("action") or ""
+    clarify = (result.get("clarify_question") or "").strip()
+    text = (result.get("transcript") or result.get("text") or "").strip()
+    engine = (result.get("asr_engine") or "").strip()
+    if action in ("clarify", "reject") and clarify:
+        bubble = clarify
+    elif not text:
+        bubble = c.tip("没有识别到内容，请离麦克风近一点重试，或直接打字。", kind="warn")
+    else:
+        bubble = f"已转写：**{text}**\n\n请核对文字（可直接修改输入框），确认无误后点发送。"
+    if engine == "mock":
+        bubble += "\n\n_演示识别（mock ASR），结果仅供体验。_"
     if notice:
         bubble += f"\n\n_{notice}_"
-    return (history or []) + [{"role": "assistant", "content": bubble}], gr.update(value=text), gr.update(value=None)
+    # 有完整草稿字段时复用确认卡：把草稿写回输入框由用户确认后发送
+    fields = result.get("fields") or {}
+    draft_text = text or (fields.get("amount") and f"{fields['amount']}元") or ""
+    return (
+        (history or []) + [{"role": "assistant", "content": bubble}],
+        gr.update(value=draft_text),
+        gr.update(value=None),
+    )
 
 
 def open_attach_menu(visible: bool, mode: str):
@@ -423,9 +437,17 @@ def build_chat_tab() -> dict:
     ocr_menu_state = gr.State(False)
     ocr_menu_mode = gr.State("")  # "" / "voice" / "plus"
 
-    with gr.Row(equal_height=False, elem_classes=["fa-chat-row"]):
-        with gr.Column(scale=1, elem_classes=["fa-panel"]):
-            gr.HTML(c.section_head("对话记账", "一句话 → 草稿 → 确认入库"))
+    with gr.Row(elem_classes=["fa-chat-head"]):
+        gr.HTML(
+            '<div class="fa-section-head">'
+            '<span class="fa-section-desc">一句话 → 草稿 → 确认入库</span></div>'
+        )
+        # 全局横幅的视觉插入位：app.py 在 load 时把 fa-banner-wrap 移到这里，
+        # gr.HTML 组件本体与事件绑定保持不变。
+        gr.HTML("", elem_id="chat-banner-slot", elem_classes=["fa-banner-slot"])
+
+    with gr.Row(equal_height=False, elem_classes=["fa-chat-console"]):
+        with gr.Column(scale=1, min_width=0, elem_classes=["fa-chat-main"]):
             chatbot = gr.Chatbot(
                 label="记账对话",
                 value=[{"role": "assistant", "content": GREETING}],
@@ -446,9 +468,9 @@ def build_chat_tab() -> dict:
             with gr.Group(elem_classes=["fa-composer-wrap"]):
                 with gr.Row(elem_classes=["fa-composer"]):
                     plus_btn = gr.Button(
-                        "＋",
-                        elem_classes=["fa-icon-btn fa-plus-btn"],
-                        min_width=42,
+                        "",
+                        elem_classes=["fa-icon-btn", "fa-plus-btn"],
+                        min_width=44,
                         scale=0,
                     )
                     text_input = gr.Textbox(
@@ -461,22 +483,22 @@ def build_chat_tab() -> dict:
                         elem_classes=["fa-composer-input"],
                     )
                     voice_btn = gr.Button(
-                        "🎤",
-                        elem_classes=["fa-icon-btn fa-voice-btn"],
-                        min_width=36,
+                        "",
+                        elem_classes=["fa-icon-btn", "fa-voice-btn"],
+                        min_width=44,
                         scale=0,
                     )
                     send_btn = gr.Button(
-                        "➤",
-                        elem_classes=["fa-icon-btn fa-send-btn"],
-                        min_width=42,
+                        "",
+                        elem_classes=["fa-icon-btn", "fa-send-btn"],
+                        min_width=44,
                         scale=0,
                     )
 
                 # 两个独立浮层：🎤 面板锚定在麦克风按钮上方（靠右），
                 # ＋ 面板锚定在加号上方（靠左）。各自按钮只开自己那一块。
                 with gr.Group(
-                    visible=False, elem_classes=["fa-attach-panel fa-voice-panel"]
+                    visible=False, elem_classes=["fa-attach-panel", "fa-voice-panel"]
                 ) as voice_menu:
                     gr.HTML('<div class="fa-attach-title">添加内容</div>')
                     with gr.Group(elem_classes=["fa-attach-section"]):
@@ -484,9 +506,9 @@ def build_chat_tab() -> dict:
                             voice_audio = gr.Audio(
                                 sources=["microphone"],
                                 type="filepath",  # numpy 拿不到可上传的文件对象（week2 P1-1）
-                                label="🎤 按住说话（建议 ≤60 秒，说完自动转写）",
+                                label="按住说话（建议 ≤60 秒，说完自动转写）",
                                 interactive=True,
-                                elem_classes=["fa-attach-item fa-item-voice"],
+                                elem_classes=["fa-attach-item", "fa-item-voice"],
                             )
 
                 with gr.Group(visible=False, elem_classes=["fa-attach-panel"]) as ocr_menu:
@@ -496,18 +518,18 @@ def build_chat_tab() -> dict:
                             label="拍照识别",
                             file_types=["image"],
                             interactive=True,
-                            elem_classes=["fa-attach-item fa-item-photo"],
+                            elem_classes=["fa-attach-item", "fa-item-photo"],
                         )
                         album_file = gr.File(
                             label="相册识别",
                             file_types=["image"],
                             interactive=True,
-                            elem_classes=["fa-attach-item fa-item-album"],
+                            elem_classes=["fa-attach-item", "fa-item-album"],
                         )
                         gr.Button(
                             "Excel 导入",
                             interactive=False,
-                            elem_classes=["fa-attach-item fa-item-excel"],
+                            elem_classes=["fa-attach-item", "fa-item-excel"],
                         )
                     with gr.Row(elem_classes=["fa-attach-foot"]):
                         gr.HTML(
@@ -520,10 +542,10 @@ def build_chat_tab() -> dict:
                             scale=0,
                         )
 
-        with gr.Column(scale=0, min_width=288, elem_classes=["fa-confirm-col"]):
+        with gr.Column(scale=0, min_width=364, elem_classes=["fa-confirm-col"]):
             gr.HTML(c.section_head("草稿确认卡", "确认后才会入库"))
             draft_area = gr.HTML(c.draft_card_placeholder())
-            with gr.Group(visible=False) as draft_form:
+            with gr.Group(visible=False, elem_classes=["fa-draft-body"]) as draft_form:
                 amount_in = gr.Number(label="金额 (¥)", precision=2, minimum=0)
                 category_in = gr.Dropdown(
                     choices=_category_choices(),  # GET /categories 优先（P0-2），未连通时本地枚举兜底
@@ -531,7 +553,7 @@ def build_chat_tab() -> dict:
                     interactive=True,
                 )
                 merchant_in = gr.Textbox(label="商户（可空）")
-                occurred_in = gr.Textbox(label="消费时间（YYYY-MM-DD）", placeholder="2026-11-16")
+                occurred_in = gr.Textbox(label="消费时间（YYYY-MM-DD）", placeholder="2026-11-16", elem_classes=["fa-date-input"], elem_id="draft-date-input")
                 note_in = gr.Textbox(label="备注（可空）")
                 with gr.Row(elem_classes=["fa-toolbar"]):
                     confirm_btn = gr.Button(

@@ -20,6 +20,22 @@ _CATEGORY_SLUG = {
     "其他": "other",
 }
 
+# 侧栏预算压力三档：分界值集中在此，便于评审时调整
+_PRESSURE_WARN = 0.6
+_PRESSURE_OVER = 0.8
+
+
+def pressure_tier(ratio) -> str:
+    """按后端 used_ratio 分档；缺失 / 非数值返回 neutral，不误判为正常绿。"""
+    if not isinstance(ratio, (int, float)):
+        return "neutral"
+    if ratio > _PRESSURE_OVER:
+        return "over"
+    if ratio >= _PRESSURE_WARN:
+        return "warning"
+    return "ok"
+
+
 # ------------------------------------------------------------------ 页面骨架
 
 
@@ -63,7 +79,10 @@ def sidebar_budget(
     used = (total_budget or {}).get("used")
     ratio = (total_budget or {}).get("used_ratio")
     status = (total_budget or {}).get("status") or "normal"
-    pct = min(max(round(float(ratio) * 100), 0), 100) if isinstance(ratio, (int, float)) else 0
+    tier = pressure_tier(ratio)
+    pct = min(max(round(float(ratio) * 100), 0), 100) if isinstance(ratio, (int, float)) else "--"
+    pct_num = 0 if pct == "--" else pct
+    ratio_text = "已超 80%" if tier == "over" else ("接近上限" if tier == "warning" else "正常")
     remaining = (float(amount) - float(used)) if isinstance(amount, (int, float)) and isinstance(used, (int, float)) else None
     remaining_text = format_yuan(abs(remaining)) if remaining is not None else "--"
     if remaining is not None and remaining < 0:
@@ -82,11 +101,11 @@ def sidebar_budget(
         <div class="fa-side-budget-label">
           <span>本月支出</span><b>{spent}</b>
         </div>
-        <div class="fa-side-ring is-{status}" style="--pct:{pct}"><span>{pct}%</span></div>
+        <div class="fa-side-ring is-{tier}" style="--pct:{pct_num}" role="img" aria-label="本月支出预算使用率 {pct}%,{ratio_text}"><span>{pct}%</span></div>
       </div>
-      <div class="fa-side-budget-bar is-{status}"><i style="width:{pct}%"></i></div>
+      <div class="fa-side-budget-bar is-{tier}" style="--pct:{pct_num}"><i style="width:{pct_num}%"></i></div>
       <div class="fa-side-budget-meta">
-        <span>剩余 {remaining_text}</span><span>总预算 {format_yuan(amount)}</span>
+        <span><i>剩余</i><b>{remaining_text}</b></span><span><i>总预算</i><b>{format_yuan(amount)}</b></span>
       </div>
       {notice_html}
     </div>
@@ -137,9 +156,9 @@ def sidebar_budget_skeleton() -> str:
     <div class="fa-side-budget">
       <div class="fa-side-budget-top">
         <div class="fa-side-budget-label"><span>本月支出</span><b>¥ --</b></div>
-        <div class="fa-side-ring"><span>--</span></div>
+        <div class="fa-side-ring is-neutral" style="--pct:0"><span>--</span></div>
       </div>
-      <div class="fa-side-budget-bar"><i style="width:0%"></i></div>
+      <div class="fa-side-budget-bar is-neutral" style="--pct:0"><i style="width:0%"></i></div>
       <div class="fa-side-budget-meta"><span>剩余 --</span><span>总预算 --</span></div>
     </div>
     """
@@ -178,7 +197,8 @@ def section_head(title: str, desc: str = "") -> str:
 def tip(text: str, kind: str = "info") -> str:
     """kind: info / ok / warn / error（对应 CSS 里的状态配色）。"""
     extra = "" if kind == "info" else f" is-{kind}"
-    return f'<div class="fa-tip{extra}">{text}</div>'
+    role = "alert" if kind == "error" else "status"
+    return f'<div class="fa-tip{extra}" role="{role}">{text}</div>'
 
 
 def empty_state(title: str, desc: str, action: tuple[str, str] | None = None) -> str:
@@ -262,15 +282,16 @@ def confidence_mark(confidence) -> str:
 
 def metric_cards(items: list[tuple[str, str, str]]) -> str:
     """items: [(label, value, hint), ...]"""
+    tones = ("total", "count", "avg")
     cards = "".join(
         f"""
-        <div class="fa-metric">
+        <div class="fa-metric" data-tone="{tones[i] if i < len(tones) else "total"}">
           <div class="fa-metric-label">{label}</div>
           <div class="fa-metric-value">{value}</div>
           <div class="fa-metric-hint">{hint}</div>
         </div>
         """
-        for label, value, hint in items
+        for i, (label, value, hint) in enumerate(items)
     )
     return f'<div class="fa-metric-grid">{cards}</div>'
 
@@ -310,7 +331,7 @@ def draft_card_placeholder() -> str:
         <span class="fa-draft-head-title">草稿确认卡</span>
         <span class="fa-badge">未入库</span>
       </div>
-      {fields}
+      <div class="fa-draft-body">{fields}</div>
     </div>
     <div class="fa-tip" style="margin-top:10px">
       在左侧输入一句话生成草稿；解析只生成草稿，点击「确认入库」才会写入数据库。
@@ -378,7 +399,7 @@ def draft_card(draft: dict) -> str:
         <span class="fa-draft-head-title">{title}</span>
         <span class="{badge}">{badge_text}</span>
       </div>
-      {rows}
+      <div class="fa-draft-body">{rows}</div>
     </div>
     <div class="fa-tip" style="margin-top:10px">
       解析只生成草稿（不入库）。信息不全时继续在左侧对话补充；
@@ -435,6 +456,7 @@ def budget_progress(items: list, notice: str = "") -> str:
 
     状态 → 样式：normal 正常 / warning ≥80% 预警 / over ≥100% 超支。
     """
+    status_labels = {"normal": "正常", "warning": "预警", "over": "超支"}
     rows = []
     for item in items:
         name = item.get("category") or "总预算"
@@ -470,7 +492,7 @@ def budget_progress(items: list, notice: str = "") -> str:
             f"""
         <div class="fa-budget-item">
           <div class="fa-budget-top">
-            <span>{name}　<span class="fa-badge{' is-ok' if status == 'normal' else (' is-warn' if status == 'warning' else ' is-over')}">{status}</span></span>
+            <span>{name}　<span class="fa-badge{' is-ok' if status == 'normal' else (' is-warn' if status == 'warning' else ' is-over')}">{status_labels.get(status, status)}</span></span>
             <span class="fa-budget-meta">{meta}</span>
           </div>
           <div class="fa-bar"><div class="fa-bar-fill is-{status}" style="width:{width}%"></div></div>

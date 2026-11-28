@@ -208,16 +208,137 @@ def remove_record(record_id, confirm_delete, start, end, category_filter, size, 
     )
 
 
+def toggle_manage(managed):
+    """管理模式开关：退出时清空选择。"""
+    on = not bool(managed)
+    return (
+        on,
+        gr.update(value="退出管理" if on else "管理"),
+        gr.update(visible=on, value="点击任意行选中要处理的记录（可多选）"),
+        gr.update(visible=False),
+        gr.update(visible=False),
+        [],
+    )
+
+
+def pick_rows(evt: gr.SelectData, items: list, managed: bool, picked: list):
+    """管理模式多选：点行加入 / 移出选择，返回帮助文案与操作条。"""
+    if not managed:
+        return picked or [], gr.update(), gr.update(visible=False)
+    index = evt.index
+    row = index[0] if isinstance(index, (list, tuple)) else index
+    if not isinstance(row, int) or not (0 <= row < len(items)):
+        return picked or [], gr.update(), gr.update(visible=False)
+    current = set(picked or ())
+    if row in current:
+        current.remove(row)
+    else:
+        current.add(row)
+    ordered = sorted(current)
+    ids = [str((items[i] or {}).get("id")) for i in ordered if i < len(items)]
+    help_text = (
+        f"已选 {len(ordered)} 条 · 选择更正或删除（id: {', '.join(ids)}）"
+        if ordered else "点击任意行选中要处理的记录（可多选）"
+    )
+    return (
+        ordered,
+        gr.update(value=help_text),
+        gr.update(visible=bool(ordered)),
+    )
+
+
+def batch_update(picked, items, amount, category, merchant, occurred_at, note, start, end, category_filter, size, page):
+    """批量更正：只把用户改动过的字段写入每条选中记录，逐条调用 PUT。"""
+    current = _refresh_same_page(start, end, category_filter, size, page)
+    selected = [items[i] for i in (picked or []) if isinstance(i, int) and 0 <= i < len(items or [])]
+    if not selected:
+        return (c.tip("请先在「管理」模式下选择记录。", kind="warn"), *current)
+    occurred_at = (occurred_at or "").strip()
+    if occurred_at and not _DATE_RE.match(occurred_at):
+        return (c.tip("消费时间格式应为 YYYY-MM-DD，留空表示不修改。", kind="error"), *current)
+    if category == _ALL:
+        category = None
+    payload = {}
+    if amount not in (None, ""):
+        try:
+            payload["amount"] = float(amount)
+        except (TypeError, ValueError):
+            return (c.tip("金额必须大于 0。", kind="error"), *current)
+        if payload["amount"] <= 0:
+            return (c.tip("金额必须大于 0。", kind="error"), *current)
+    if category:
+        payload["category"] = category
+    if (merchant or "").strip():
+        payload["merchant"] = merchant.strip()
+    if occurred_at:
+        payload["occurred_at"] = occurred_at
+    if (note or "").strip():
+        payload["note"] = note.strip()
+    if not payload:
+        return (c.tip("不修改请留空；至少填写一个要修改的字段。", kind="warn"), *current)
+    notice, failed = "", []
+    for item in selected:
+        try:
+            api.update_record(int(item.get("id")), dict(payload))
+        except api.ApiError as exc:
+            if api.should_fallback(exc):
+                mock.update_record(int(item.get("id")), dict(payload))
+                notice = mock.NOTICE
+            else:
+                failed.append(str(item.get("id")))
+    tip = (
+        c.tip(f"已批量更正 {len(selected) - len(failed)} 条记录。{f'<br>{notice}' if notice else ''}", kind="ok")
+        if not failed else c.tip(f"以下记录修改失败：{', '.join(failed)}", kind="error")
+    )
+    return (tip, *_refresh_same_page(start, end, category_filter, size, page))
+
+
+def batch_delete(picked, items, confirm, start, end, category_filter, size, page):
+    """批量删除：逐条二次确认后按顺序 DELETE，文案按选中条数切换。"""
+    current = _refresh_same_page(start, end, category_filter, size, page)
+    selected = [items[i] for i in (picked or []) if isinstance(i, int) and 0 <= i < len(items or [])]
+    if not selected:
+        return (c.tip("请先在「管理」模式下选择记录。", kind="warn"), False, *current)
+    if not confirm:
+        label = "我确认删除选中的 %d 条记录（不可恢复）" % len(selected) if len(selected) > 1 else "我确认删除该记录（不可恢复）"
+        return (c.tip(f"删除不可恢复：请先勾选「{label}」。", kind="warn"), False, *current)
+    notice, failed = "", []
+    for item in selected:
+        try:
+            api.delete_record(int(item.get("id")))
+        except api.ApiError as exc:
+            if api.should_fallback(exc):
+                mock.delete_record(int(item.get("id")))
+                notice = mock.NOTICE
+            else:
+                failed.append(str(item.get("id")))
+    tip = (
+        c.tip(f"已删除 {len(selected) - len(failed)} 条记录。{f'<br>{notice}' if notice else ''}", kind="ok")
+        if not failed else c.tip(f"以下记录删除失败：{', '.join(failed)}", kind="error")
+    )
+    return (tip, False, *_refresh_same_page(start, end, category_filter, size, page))
+
+
+def batch_confirm_text(picked):
+    """删除确认文案：单条用原文，多条用新增文案。"""
+    n = len(picked or [])
+    return gr.update(
+        label="我确认删除选中的 %d 条记录（不可恢复）" % n if n > 1 else "我确认删除该记录（不可恢复）",
+        value=False,
+    )
+
+
 def build_records_tab() -> dict:
     gr.HTML(c.section_head("消费明细", "按时间与类别筛选，支持修正与删除"))
 
-    with gr.Row(elem_classes=["fa-toolbar"]):
-        start_input = gr.Textbox(label="开始日期", placeholder="2026-11-01", scale=2)
-        end_input = gr.Textbox(label="结束日期", placeholder="2026-11-30", scale=2)
+    with gr.Row(elem_classes=["fa-toolbar", "fa-records-filter"]):
+        start_input = gr.Textbox(label="开始日期", placeholder="2026-11-01", scale=2, elem_classes=["fa-date-input"], elem_id="records-start-input")
+        end_input = gr.Textbox(label="结束日期", placeholder="2026-11-30", scale=2, elem_classes=["fa-date-input"], elem_id="records-end-input")
         category_input = gr.Dropdown(label="类别", choices=[_ALL] + CATEGORIES, value=_ALL, scale=2)
         page_size_input = gr.Dropdown(label="每页", choices=PAGE_SIZE_CHOICES, value=DEFAULT_PAGE_SIZE, scale=1)
         search_btn = gr.Button("查询", variant="primary", scale=1)
         reset_btn = gr.Button("重置", variant="secondary", scale=1)
+        manage_btn = gr.Button("管理", variant="secondary", scale=1, elem_classes=["fa-manage-btn"])
 
     table = gr.Dataframe(
         headers=["ID", "消费时间", "金额 (¥)", "类别", "商户", "备注", "来源", "状态"],
@@ -229,10 +350,14 @@ def build_records_tab() -> dict:
         elem_classes=["fa-table"],
     )
 
+    manage_state = gr.State(False)
+    picked_state = gr.State([])
+    manage_bar = gr.HTML("", elem_classes=["fa-manage-bar"], visible=False)
+
     page_state = gr.State(DEFAULT_PAGE)
     last_items = gr.State([])
 
-    with gr.Row(elem_classes=["fa-toolbar"]):
+    with gr.Row(elem_classes=["fa-toolbar", "fa-page-nav"]):
         prev_btn = gr.Button("上一页", variant="secondary", scale=1)
         page_info = gr.HTML(_page_info_html(None, ""))
         next_btn = gr.Button("下一页", variant="secondary", scale=1)
@@ -263,7 +388,7 @@ def build_records_tab() -> dict:
         ),
     )
 
-    with gr.Accordion("修改 / 删除记录（点击表格行自动载入）", open=False):
+    with gr.Accordion("修改 / 删除记录（点击表格行自动载入）", open=False, elem_classes=["fa-legacy-edit"]):
         gr.HTML(
             c.tip(
                 "金额统一记正数支出，展示为 ¥；草稿（confirmed=0）与已确认记录在「状态」列区分。"
@@ -274,7 +399,7 @@ def build_records_tab() -> dict:
             record_id_input = gr.Number(label="记录 ID", precision=0, scale=1, minimum=1, interactive=False)
             amount_input = gr.Number(label="金额 (¥)", precision=2, minimum=0, scale=2)
             category_edit = gr.Dropdown(label="类别", choices=CATEGORIES, scale=2)
-            occurred_edit = gr.Textbox(label="消费时间（YYYY-MM-DD）", placeholder="2026-11-16", scale=2)
+            occurred_edit = gr.Textbox(label="消费时间（YYYY-MM-DD）", placeholder="2026-11-16", scale=2, elem_classes=["fa-date-input"], elem_id="records-occurred-input")
         with gr.Row(elem_classes=["fa-toolbar"]):
             merchant_input = gr.Textbox(label="商户", scale=2)
             note_input = gr.Textbox(label="备注", scale=3)
@@ -283,25 +408,98 @@ def build_records_tab() -> dict:
             confirm_delete = gr.Checkbox(label="我确认删除该记录（不可恢复）", value=False, scale=2)
             delete_btn = gr.Button("删除记录", variant="stop", scale=1)
 
+    # 管理模式批量面板：选中记录后直接给出可编辑字段，不再先点「更正」再点「保存修改」。
+    with gr.Group(visible=False, elem_classes=["fa-flow-panel"]) as batch_panel:
+        gr.HTML('<div class="fa-flow-hint">批量更正 · 不修改请留空（只写入填写过的字段）</div>')
+        with gr.Row(elem_classes=["fa-toolbar", "fa-batch-form"]):
+            batch_amount = gr.Number(label="金额 (¥)", precision=2, minimum=0, scale=1)
+            batch_category = gr.Dropdown(label="类别", choices=[_ALL] + CATEGORIES, value=_ALL, scale=1)
+            batch_occurred = gr.Textbox(
+                label="消费时间（YYYY-MM-DD）", placeholder="留空表示不修改",
+                scale=1, elem_classes=["fa-date-input"], elem_id="batch-occurred-input",
+            )
+        with gr.Row(elem_classes=["fa-toolbar", "fa-batch-form"]):
+            batch_merchant = gr.Textbox(label="商户", placeholder="留空表示不修改", scale=1)
+            batch_note = gr.Textbox(label="备注", placeholder="留空表示不修改", scale=1)
+        with gr.Row(elem_classes=["fa-toolbar", "fa-batch-actions"]):
+            batch_save_btn = gr.Button("保存更正", variant="primary", scale=1)
+            batch_delete_toggle = gr.Button("删除选中", variant="secondary", scale=1)
+            batch_cancel_btn = gr.Button("取消", variant="secondary", scale=1)
+        with gr.Group(visible=False) as batch_delete_area:
+            batch_confirm = gr.Checkbox(label="我确认删除选中的记录（不可恢复）", value=False)
+            batch_delete_btn = gr.Button("确认删除", variant="stop", interactive=False)
+
     # ---------------- 事件绑定 ----------------
     list_outputs = [table, page_info, status_area, page_state, last_items]
     list_inputs = [start_input, end_input, category_input, page_size_input, page_state, last_items]
 
+    clear_pick_outputs = [
+        picked_state, manage_bar, batch_panel, batch_delete_area,
+        batch_amount, batch_category, batch_merchant, batch_occurred, batch_note,
+        batch_confirm, batch_delete_btn,
+    ]
+    def clear_pick():
+        return (
+            [], gr.update(visible=False), gr.update(visible=False), gr.update(visible=False),
+            None, _ALL, "", "", "", gr.update(value=False), gr.update(interactive=False),
+        )
     search_btn.click(
         search_records,
         inputs=[start_input, end_input, category_input, page_size_input, page_state],
         outputs=list_outputs,
-    )
+    ).then(clear_pick, inputs=None, outputs=clear_pick_outputs)
     page_inputs = [start_input, end_input, category_input, page_size_input, page_state]
-    prev_btn.click(prev_page, inputs=page_inputs, outputs=list_outputs)
-    next_btn.click(next_page, inputs=page_inputs, outputs=list_outputs)
-    reset_btn.click(reset_filters, outputs=[*list_outputs, start_input, end_input, category_input, page_size_input])
+    prev_btn.click(prev_page, inputs=page_inputs, outputs=list_outputs).then(
+        clear_pick, inputs=None, outputs=clear_pick_outputs
+    )
+    next_btn.click(next_page, inputs=page_inputs, outputs=list_outputs).then(
+        clear_pick, inputs=None, outputs=clear_pick_outputs
+    )
+    reset_btn.click(
+        reset_filters,
+        outputs=[*list_outputs, start_input, end_input, category_input, page_size_input],
+    ).then(clear_pick, inputs=None, outputs=clear_pick_outputs)
 
     table.select(
         load_row,
         inputs=[last_items],
         outputs=[record_id_input, amount_input, category_edit, merchant_input, occurred_edit, note_input, status_area],
     )
+    # 管理模式：点行切换多选状态；原 load_row 仍保留，供非管理模式与旧入口使用
+    table.select(
+        pick_rows,
+        inputs=[last_items, manage_state, picked_state],
+        outputs=[picked_state, manage_bar, batch_panel],
+        show_progress="hidden",
+    )
+    manage_btn.click(
+        toggle_manage,
+        inputs=[manage_state],
+        outputs=[manage_state, manage_btn, manage_bar, batch_panel, batch_delete_area, picked_state],
+    )
+    batch_delete_toggle.click(
+        lambda: gr.update(visible=True),
+        inputs=None, outputs=[batch_delete_area],
+    )
+    batch_cancel_btn.click(clear_pick, inputs=None, outputs=clear_pick_outputs)
+    batch_save_btn.click(
+        batch_update,
+        inputs=[picked_state, last_items, batch_amount, batch_category, batch_merchant,
+                batch_occurred, batch_note, *page_inputs],
+        outputs=[status_area, *list_outputs],
+    ).then(clear_pick, inputs=None, outputs=clear_pick_outputs)
+    batch_confirm.change(
+        lambda checked: gr.update(interactive=bool(checked)),
+        inputs=[batch_confirm], outputs=[batch_delete_btn],
+    )
+    picked_state.change(
+        batch_confirm_text, inputs=[picked_state], outputs=[batch_confirm]
+    )
+    batch_delete_btn.click(
+        batch_delete,
+        inputs=[picked_state, last_items, batch_confirm, *page_inputs],
+        outputs=[status_area, batch_confirm, *list_outputs],
+    ).then(clear_pick, inputs=None, outputs=clear_pick_outputs)
 
     update_btn.click(
         save_record,
@@ -327,6 +525,10 @@ def build_records_tab() -> dict:
         "end_input": end_input,
         "category_input": category_input,
         "page_size_input": page_size_input,
+        "manage_btn": manage_btn,
+        "manage_state": manage_state,
+        "picked_state": picked_state,
+        "batch_panel": batch_panel,
         "initial_load": initial_load,
         "list_outputs": list_outputs,
     }
