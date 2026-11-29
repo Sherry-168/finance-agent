@@ -264,7 +264,7 @@ cd frontend && python app.py
 ### 8.7 自动化测试
 
 ```bash
-pytest tests -q            # 数据层 / 规则层 / 解析 / 接口 / CORS / 语音与 OCR 降级 / 端到端回归（140 passed）
+pytest tests -q            # 数据层 / 规则层 / 解析 / 接口 / CORS / 语音与 OCR 降级 / 端到端回归 / Dify 兼容（145 passed）
 
 python scripts/selfcheck.py   # 不装 pytest 也能跑的核心逻辑自检（7 项）
 
@@ -370,6 +370,36 @@ python scripts/demo_record.py            # 生成 docs/demo-storyboard.mp4 + 分
 `is_read=1` 会一直保留，普通刷新/重扫不会复活（这是正确行为）。答辩要反复演示弹出时，
 调 `POST /alerts/replay` 一键重置为未读（返回 `replayed` 条数），再刷新页面即可重新弹出；
 前端如需按钮，可直接接这个接口。`scripts/replay_alert_banner.py` 属于本地副本工具，主分支未收录。
+
+### 8.10 Dify 接入自检
+
+`LLM_PROVIDER=dify` 这条分支过去只有单元测试里的假响应，**从没对真工作流发过请求**，
+答辩时很难自证。用一条命令给出可复现的判定：
+
+```bash
+python scripts/check_dify.py                 # 退出码 0=调通 1=调通但解析不出 2=未配置
+python scripts/check_dify.py "瑞幸咖啡25块"
+```
+
+配置三行（写进 `.env`，容器由 compose 注入）：
+
+```ini
+LLM_PROVIDER=dify
+DIFY_API_KEY=app-xxxxxxxx                  # Dify 应用 →「API 访问」→ 创建密钥
+DIFY_INPUT_KEY=user_input                   # 必须等于工作流「开始节点」的输入变量名
+```
+
+排错要点（脚本失败时它会直接提示）：
+
+* 应用类型必须是 **工作流 Workflow**；Chatflow 走的是 `/chat-messages`，调 `/workflows/run` 会 404；
+* Key 过期 / 地址错（私有部署改 `DIFY_BASE_URL`）/ 代理拦截；
+* 工作流输出必须是 JSON 对象或数组，字段名为 `amount / category / merchant / occurred_at / note`。
+
+> **降级兜底（现场不会挂）**：选了 `dify` 却没配 Key，后端会自动回退 `openai`（再退回规则解析），
+> `check_dify.py` 会打印「生效解析后端」来揭示这一点——别只看 `LLM_PROVIDER` 就以为在用 Dify。
+>
+> **代码只有一份**：`app/adapters/dify.py` 是唯一传输层；`app/agent.py` 与根目录 `agent.py`
+> 只是保留 `add_expense()` 签名的兼容壳（历史上三份实现并存过，已由 `tests/test_dify_compat.py` 锁死）。
 
 ## 9. 团队分工（Team Division）
 

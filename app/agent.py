@@ -1,56 +1,43 @@
-import requests
+"""`app.agent` —— Dify 记账工作流的兼容壳（**不再是实现**）。
+
+为什么变成壳
+------------
+仓库里一度有三份 Dify 客户端：根目录 `agent.py`、本文件、`app/adapters/dify.py`。
+三份逻辑只要有一处改动没同步，就会出现「本地能跑线上不能跑」这种事，而且排查时
+根本分不清谁在生效。现在统一收口：
+
+    app/adapters/dify.py      唯一传输层（可配置地址/超时/输入变量、数组与对象双兼容）
+        ↑
+    app/agent.py（本文件）     保留 `add_expense(user_input)` 这个交付签名
+        ↑
+    agent.py（仓库根）         再导出一次，兼容 `from agent import add_expense`
+
+返回值契约与李语琛最初的实现保持一致：成功返回 JSON 字符串，失败返回 `{"error": "..."}`。
+所以调用方不用改，但只有 `app/adapters/dify.py` 一处需要维护。
+"""
+from __future__ import annotations
+
 import json
-import os
-import re
-from dotenv import load_dotenv
-load_dotenv()
+from typing import Any
 
-def add_expense(user_input):
-    """调用记账工作流"""
-    url="https://api.dify.ai/v1/workflows/run"
-    api_key=os.getenv("DIFY_API_KEY")
-    if not api_key:
-        raise ValueError("未设置记账工作流API密钥")
-    headers={
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json"
+from app.adapters import dify
 
-    }
-    payload={
-        "inputs":{
-            "user_input":user_input
-        },
-        "response_mode":"blocking",
-        "user":"test_user"
-    }
+
+def add_expense(user_input: str) -> str | dict[str, Any]:
+    """把一句话交给 Dify 工作流，返回 JSON 字符串（数组或对象）。
+
+    Raises 不出本函数：与李语琛原实现一致，失败以 `{"error": "..."}` 返回，
+    方便调用方用 `isinstance(result, dict)` 判断，也避免把网络异常抛到路由层。
+    """
     try:
-        response=requests.post(
-            url,
-            headers=headers,
-            json=payload,
-            timeout=30
-        )
-        response.raise_for_status()
-        result=response.json()
-        ai_text = result.get("data", {}).get("outputs", {}).get("result", "")
+        payload = dify.run_workflow(user_input)
+    except dify.DifyError as exc:
+        return {"error": str(exc)}
 
-        # 去掉模型的思考内容
-        ai_text = re.sub(r"<think>.*?</think>", "", ai_text, flags=re.S).strip()
+    if isinstance(payload, (dict, list)):
+        return json.dumps(payload, ensure_ascii=False)
+    return str(payload)
 
-        # 提取 JSON 数组
-        start = ai_text.find("[")
-        end = ai_text.rfind("]")
 
-        if start == -1 or end == -1:
-            raise ValueError("没有找到有效的 JSON 数组")
-
-        json_data = json.loads(ai_text[start:end + 1])
-
-        return json.dumps(json_data, ensure_ascii=False)
-    except requests.exceptions.RequestException as e:
-        return {"error":str(e)}
-    except ValueError as e:
-        return {"error":str(e)}
 if __name__ == "__main__":
-    result = add_expense("昨天在瑞幸买饮料花了25块")
-    print(result)
+    print(add_expense("昨天在瑞幸买饮料花了25块"))
