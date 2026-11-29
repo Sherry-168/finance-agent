@@ -162,7 +162,7 @@ cd frontend && python app.py
 | ASR_API_KEY | 空（回退 LLM_API_KEY） | 云端语音识别密钥；留空时 `/voice` 明确返回 2003 并提示改用文本输入 |
 | ASR_BASE_URL / ASR_MODEL | https://open.bigmodel.cn/api/paas/v4 / glm-asr | OpenAI 兼容的 `/audio/transcriptions` 端点与模型 |
 | ASR_MOCK_TEXT | 昨天打车 32 块 | `ASR_PROVIDER=mock` 时固定返回的演示转写文本 |
-| OCR_PROVIDER | local | `api` 走视觉模型（支持多笔）/ `dify` 走多模态工作流 / `local` 不打包本地模型（返回 2002） |
+| OCR_PROVIDER | local | `api` 走视觉模型（支持多笔）/ `dify` 走多模态工作流 / `mock` 离线演示返回固定两笔（`engine=mock`）/ `local` 不打包本地模型（返回 2002） |
 | VISION_API_KEY / VISION_BASE_URL / VISION_MODEL | 空 / 同 LLM_BASE_URL / glm-4v-flash | 视觉模型凭据；解析模型不一定能读图，所以单独一组 |
 | CORS_ORIGINS | * | 逗号分隔的允许来源；`*` 方便评审机器直连 8000 |
 | MAX_UPLOAD_MB | 10 | 语音与图片上传体积上限 |
@@ -184,7 +184,7 @@ cd frontend && python app.py
 | `/alerts` 主动提醒 | 已实现 | 读 `notifications` 表，`level` 决定横幅红/橙；支持单条已读、全部已读；同月同类提醒去重，关闭后不会被轮询刷回 |
 | 入库后事件驱动扫描 | 已实现 | `POST /records` 落库后自动扫预算警戒 + 异常巡检，并把 `unread_alerts` 一并返回 |
 | `/voice` 语音录入 | 已实现 | 音频 → 云端 ASR → 复用文本解析 → 草稿；`/voice/status` 供前端决定是否禁用录音按钮 |
-| `/records/ocr` 多笔拆单 | 已实现 | 视觉模型 / Dify 多模态 → `drafts[]`，每笔一张确认卡；识别不到金额的行自动丢弃 |
+| `/records/ocr` 多笔拆单 | 已实现 | 视觉模型 / Dify 多模态 → `drafts[]`，每笔一张确认卡；识别不到金额的行自动丢弃；无 Key 时可用 `OCR_PROVIDER=mock` 离线演示（标注 `engine=mock`） |
 | CORS 跨域 | 已实现 | `CORS_ORIGINS` 可配，默认 `*` 方便评审机器直连 |
 | 三条链路共用草稿层 | 已实现 | `app/services/draft.py` 统一「解析 → 草稿 → 入库」，text / ocr / voice 结构完全一致 |
 
@@ -250,7 +250,6 @@ cd frontend && python app.py
   响应里 `asr_engine=mock` 会如实标注，不会把演示结果冒充成真实识别。
 
 **主动提醒横幅**（`GET /alerts`）：
-
 1. 在「预算」Tab 给「娱乐」设 100 元，再记一笔 90 元娱乐 → 横幅为**橙色**（`level=warning`，已用 90%）；
 2. 再记一笔 30 元娱乐（累计 120 元）→ 横幅变**红色**（`level=danger`，已超支）；
 3. 点横幅上的「×」（`POST /alerts/{id}/read`）→ 横幅消失；刷新页面**不会**再冒出来（同月同类去重）；

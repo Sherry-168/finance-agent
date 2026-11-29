@@ -87,6 +87,28 @@ def test_ocr_unavailable_returns_2002_with_hint(api):
     assert "文本输入" in body["message"]
 
 
+def test_ocr_mock_engine_works_offline(api, monkeypatch):
+    """没有视觉 Key 时的离线演示档：固定返回多笔样例，并如实标注 engine=mock。"""
+    monkeypatch.setattr(receipt, "OCR_PROVIDER", "mock")
+
+    body = _upload(api, data=b"fake-image-bytes").json()
+    assert body["code"] == 0
+    data = body["data"]
+    assert data["ocr_engine"] == "mock"
+    assert len(data["drafts"]) == 2
+    assert all("MOCK_OCR" in (draft["fields"]["merchant"] or "") for draft in data["drafts"])
+    assert "不代表真实识别结果" in data["raw_text"]
+
+    # 样例可以直接逐条入库，答辩链路可完整走完
+    for draft in data["drafts"]:
+        created = api.post(
+            "/api/v1/records",
+            json={**draft["fields"], "raw_text": "小票", "source": "ocr"},
+        ).json()
+        assert created["code"] == 0
+    assert api.get("/api/v1/records").json()["data"]["total"] == 2
+
+
 def test_ocr_no_item_returns_2002_with_raw_text(api, monkeypatch):
     monkeypatch.setattr(receipt, "recognize", lambda image, content_type=None: ("只有合计", [{"category": "餐饮"}]))
     monkeypatch.setattr(receipt, "engine_name", lambda: "vision_api")

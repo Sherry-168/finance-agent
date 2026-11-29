@@ -1,0 +1,41 @@
+name: CI
+
+# 为什么要有：PR 合并前必须自动跑一遍测试。之前仓库没有任何 CI，
+# 「报告说 137 passed、仓库里 134」这种情况就是靠人眼核对才发现的。
+on:
+  push:
+    branches: [main, "fix/**", "feature/**", "feat/**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r frontend/requirements.txt
+
+      - name: 语法检查（编译所有源码）
+        run: python -m compileall -q app db logic scripts frontend
+
+      - name: 单元/接口测试
+        # tests/conftest.py 会把 DB_PATH 指到临时目录，不会污染仓库里的 data/
+        run: python -m pytest tests -q -p no:cacheprovider
+
+      - name: 核心逻辑自检（不依赖 pytest）
+        run: python scripts/selfcheck.py
