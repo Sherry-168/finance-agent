@@ -188,6 +188,8 @@ cd frontend && python app.py
 | CORS 跨域 | 已实现 | `CORS_ORIGINS` 可配，默认 `*` 方便评审机器直连 |
 | 三条链路共用草稿层 | 已实现 | `app/services/draft.py` 统一「解析 → 草稿 → 入库」，text / ocr / voice 结构完全一致 |
 | 多轮追问 | 已实现 | 同一 `session_id` 连续补全：「打车」→「32 块」→「昨天」拼成一笔；补全后自动清空会话，跨会话/过期自动隔离（此前 `sessions` 表建了但没人用，多轮是假的） |
+| 统一对话入口 | 已实现 | `POST /agent/chat` 由后端判意图（记账 / 查账 / 设预算 / 看提醒 / 越界拒绝），前端不必再用关键词表分流；「给餐饮设 500 预算」这类话可直接写库 |
+| 查账问法增强 | 已实现 | 环比（「比上个月多花多少」）、按天排行（「哪天花得最多」）、最少（「哪类花得最少」）、Top-N（「前 3 类」），全部规则 + SQL，无需模型 Key |
 
 ### 7.2 第一周已完成
 
@@ -264,7 +266,7 @@ cd frontend && python app.py
 ### 8.7 自动化测试
 
 ```bash
-pytest tests -q            # 数据层 / 规则层 / 解析 / 接口 / CORS / 语音与 OCR 降级 / 端到端回归 / Dify 兼容 / 多轮追问（155 passed）
+pytest tests -q            # 数据层 / 规则层 / 解析 / 接口 / CORS / 语音与 OCR 降级 / 端到端回归 / Dify 兼容 / 多轮追问 / 统一入口 / 查账增强（174 passed）
 
 python scripts/selfcheck.py   # 不装 pytest 也能跑的核心逻辑自检（7 项）
 

@@ -58,7 +58,7 @@ def _period_label(start: str, end_inclusive: str) -> str:
 
 
 def _group_by_category(records: list[dict]) -> list[dict]:
-    """按类别汇总（分 → 元），按金额降序。"""
+    """按类别汇总（分 → 元），默认按金额降序。"""
     buckets: dict[str, dict[str, int]] = {}
     for record in records:
         bucket = buckets.setdefault(record["category"], {"total_cents": 0, "count": 0})
@@ -70,6 +70,24 @@ def _group_by_category(records: list[dict]) -> list[dict]:
     ]
     rows.sort(key=lambda row: -row["total"])
     return rows
+
+
+def _group_by_day(records: list[dict]) -> list[dict]:
+    """按天汇总（分 → 元），按日期升序（折线图需要连续时间轴）。"""
+    buckets: dict[str, dict[str, int]] = {}
+    for record in records:
+        day = record["occurred_at"][:10]
+        bucket = buckets.setdefault(day, {"total_cents": 0, "count": 0})
+        bucket["total_cents"] += int(record["amount_cents"])
+        bucket["count"] += 1
+    return [
+        {"date": day, "total": float(cents_to_yuan(v["total_cents"])), "count": v["count"]}
+        for day, v in sorted(buckets.items())
+    ]
+
+
+def _sum_cents(records: list[dict]) -> int:
+    return sum(int(record["amount_cents"]) for record in records)
 
 
 def _empty_slots(slots: dict) -> dict[str, Any]:
@@ -98,6 +116,47 @@ def query_records(payload: QuestionRequest, conn: Any = Depends(get_db)) -> dict
     if relative:
         label = f"最近 {relative.group(1)} {relative.group(2)}"
 
+    # ---------------- 环比：本月 vs 上月（或本周 vs 上周 / 今年 vs 去年）
+    if slots["agg"] == "compare" and slots.get("compare_start") and slots.get("compare_end"):
+        current = dao.query_records(
+            conn, start=start, end=end_exclusive, confirmed=1, user_id=DEFAULT_USER_ID
+        )
+        base_start, base_end_exclusive = slots["compare_start"], slots["compare_end"]
+        base = dao.query_records(
+            conn, start=base_start, end=base_end_exclusive, confirmed=1, user_id=DEFAULT_USER_ID
+        )
+        base_label = _period_label(
+            base_start,
+            (date.fromisoformat(base_end_exclusive) - timedelta(days=1)).isoformat(),
+        )
+        cur_cents, base_cents = _sum_cents(current), _sum_cents(base)
+        delta = cur_cents - base_cents
+        trend_word = "多" if delta >= 0 else "少"
+        if base_cents:
+            pct = f"（{delta / base_cents * 100:+.0f}%）"
+        else:
+            pct = ""
+        if not current and not base:
+            answer = f"{label}和{base_label}都没有已确认的消费记录。"
+        elif not base:
+            answer = f"{base_label}没有记录可比；{label}共支出 {_money(cur_cents)}，{len(current)} 笔。"
+        else:
+            answer = (
+                f"{label}共支出 {_money(cur_cents)}，比{base_label}"
+                f"{trend_word} {_money(abs(delta))}{pct}；"
+                f"{base_label}为 {_money(base_cents)}（{len(base)} 笔）。"
+            )
+        return ok(
+            {
+                "slots": slots_out,
+                "answer_text": answer,
+                "table": [
+                    {"period": label, "total": float(cents_to_yuan(cur_cents)), "count": len(current)},
+                    {"period": base_label, "total": float(cents_to_yuan(base_cents)), "count": len(base)},
+                ],
+            }
+        )
+
     # ---------------- 趋势：按天汇总
     if slots["agg"] == "trend":
         records = dao.query_records(
@@ -111,18 +170,9 @@ def query_records(payload: QuestionRequest, conn: Any = Depends(get_db)) -> dict
                     "table": [],
                 }
             )
-        by_day: dict[str, dict[str, int]] = {}
-        for record in records:
-            day = record["occurred_at"][:10]
-            bucket = by_day.setdefault(day, {"total_cents": 0, "count": 0})
-            bucket["total_cents"] += int(record["amount_cents"])
-            bucket["count"] += 1
-        table = [
-            {"date": day, "total": float(cents_to_yuan(v["total_cents"])), "count": v["count"]}
-            for day, v in sorted(by_day.items())
-        ]
+        table = _group_by_day(records)
         peak = max(table, key=lambda row: row["total"])
-        total_cents = sum(v["total_cents"] for v in by_day.values())
+        total_cents = _sum_cents(records)
         answer = (
             f"{label}，共支出 {_money(total_cents)}，共 {len(records)} 笔；"
             f"最高的一天是 {peak['date']}（{_money_yuan(peak['total'])}）。"
@@ -157,18 +207,47 @@ def query_records(payload: QuestionRequest, conn: Any = Depends(get_db)) -> dict
             }
         )
 
-    rows = _group_by_category(records)
-    total_cents = sum(int(record["amount_cents"]) for record in records)
+    total_cents = _sum_cents(records)
 
-    # ---------------- 哪类花得最多
+    # ---------------- 排行：哪类/哪天花得最多（或最少），支持 Top-N
     if slots["agg"] == "top":
-        top = rows[0]
-        share = top["total"] / float(cents_to_yuan(total_cents)) if total_cents else 0.0
-        answer = (
-            f"{label}，花得最多的是「{top['category']}」，共 {_money_yuan(top['total'])}"
-            f"（{share * 100:.0f}%），{top['count']} 笔。"
-        )
+        by_day = slots.get("group_by") == "date"
+        rows_all = _group_by_day(records) if by_day else _group_by_category(records)
+        dimension = "date" if by_day else "category"
+        ascending = slots.get("order") == "asc"
+        rows_all.sort(key=lambda row: row["total"], reverse=not ascending)
+        limit = slots.get("limit")
+        rows = rows_all[:limit] if limit else rows_all
+
+        total_yuan = float(cents_to_yuan(total_cents))
+        if by_day:
+            name_of = lambda row: row["date"]  # noqa: E731 —— 仅在此分支使用
+            item_word = "一天"
+        else:
+            name_of = lambda row: row["category"]  # noqa: E731
+            item_word = "类别"
+
+        if ascending:
+            head = f"{label}，花得最少的{item_word}是「{name_of(rows[0])}」，共 {_money_yuan(rows[0]['total'])}"
+        else:
+            head = f"{label}，花得最多的{item_word}是「{name_of(rows[0])}」，共 {_money_yuan(rows[0]['total'])}"
+
+        if limit and len(rows) > 1 and not ascending:
+            listing = "、".join(
+                f"{name_of(row)} {_money_yuan(row['total'])}" for row in rows
+            )
+            answer = f"{label}，花得最多的前 {len(rows)} 个{item_word}：{listing}。"
+        else:
+            share = rows[0]["total"] / total_yuan if total_yuan else 0.0
+            answer = f"{head}（{share * 100:.0f}%），{rows[0]['count']} 笔。"
+
+        slots_out["order"] = "asc" if ascending else "desc"
+        slots_out["group_by"] = dimension
+        if limit:
+            slots_out["limit"] = limit
         return ok({"slots": slots_out, "answer_text": answer, "table": rows})
+
+    rows = _group_by_category(records)
 
     # ---------------- 汇总：指定类别或全部
     if categories:

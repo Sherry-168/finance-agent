@@ -201,6 +201,20 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 - 前端只渲染 `answer_text` 与 `table`，`table` 为空时隐藏表格。
 - 实现进度（2026-11-18）：槽位抽取（`logic/query_parser.extract_slots`）+ 真实聚合已接入，`answer_text` 与 `table` 均由数据库计算得出；LLM 不参与算数，仅在有 Key 时辅助解析。
 
+**支持的问法（v1.2 扩展，全部为规则 + SQL，无需模型 Key）**
+
+| 问法 | `slots.agg` | 说明 |
+|---|---|---|
+| 「这个月餐饮花了多少」 | `sum` | 指定类别汇总 |
+| 「这个月哪类花得最多 / 最少」 | `top` | `group_by=category`，`order=asc` 表示最少 |
+| 「这个月哪天花得最多」 | `top` | `group_by=date`，按天排行 |
+| 「花得最多的前 3 类」 | `top` | `limit=3`，支持「前三 / top5」 |
+| 「最近 7 天支出趋势」 | `trend` | 逐日汇总，给出最高的一天 |
+| 「这个月比上个月多花多少」 | `compare` | 返回本月 / 上月两组，含差额与百分比 |
+
+`slots` 新增字段：`order`（`desc`/`asc`）、`limit`（`int|null`）、`compare_expr` / `compare_start` / `compare_end`（环比基准）。
+环比时 `time_range` 仍是**当前周期**，基准区间单独放在 `compare_start` / `compare_end`。
+
 ## 4. 统计 `【已实现】`
 
 ### 4.1 月度概览
@@ -418,3 +432,42 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 去重口径（重要，避免「关掉又冒出来」）：同一个月里同一 `(type, category)` 只保留一行，
 重复扫描只刷新文案与数字、**保留 `is_read`**；条件已消失的未读提醒会被清掉，
 已读历史保留。换月后新提醒重新出现为未读。
+
+## 13. 统一对话入口 `【已实现】`（v1.2 新增）
+
+**POST** `/agent/chat`
+
+之前"这句是记账还是查账"由前端关键词表判断，不含关键词的句子（如「帮我看看最近消费」）会被当成记账。
+现在判断收回后端，前端只渲染：
+
+```json
+// 请求
+{ "message": "有什么要提醒我的吗", "session_id": "s_1", "auto_commit": false }
+
+// 响应
+{ "code": 0, "message": "ok", "data": {
+    "intent": "alert",
+    "reply": "有 1 条提醒：娱乐已超支。",
+    "draft": null,
+    "table": [],
+    "alerts": [ { "id": 1, "type": "budget_over", "level": "danger",
+                  "title": "娱乐已超支", "message": "..." } ],
+    "session_id": "s_1"
+} }
+```
+
+| intent | 触发 | 额外字段 |
+|---|---|---|
+| `record` | 记账语句（默认） | `draft`（与 §2.1 同构）、`record_id`（`auto_commit=true` 时） |
+| `query` | 查账问句（多少 / 哪类 / 哪天 / 趋势 / 环比…） | `reply`、`table`、`slots` |
+| `budget` | 「给餐饮设 500 预算」 | `slots.month/category/amount`，**会真的写库** |
+| `alert` | 「有什么要提醒我的」 | `alerts`（未读提醒列表） |
+| `reject` | 借贷套现等越界请求 | `reply` 为拒绝 + 引导文案 |
+
+约定：
+
+- `session_id` 与 §2.1 共用，多轮补全在统一入口同样生效；
+- 记账默认只出草稿，`auto_commit=true` 且槽位齐全才入库；
+- 旧接口 `/records/parse`、`/query`、`/budgets` 全部保留，前端可渐进切换。
+
+**GET** `/agent/intents`：返回支持的能力清单（前端可据此渲染引导语，不必再硬编码词表）。
