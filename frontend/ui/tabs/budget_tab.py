@@ -113,7 +113,7 @@ def build_budget_tab() -> dict:
     with gr.Row(equal_height=False):
         with gr.Column(scale=2, elem_classes=["fa-panel"]):
             gr.HTML(c.section_head("设定月度预算", "类别预算与总额预算双维度"))
-            month_input = gr.Textbox(label="月份", value=today, placeholder="2026-11")
+            month_input = gr.Textbox(label="月份", value=today, placeholder="2026-11", elem_classes=["fa-month-input"], elem_id="budget-month-input")
             category_input = gr.Dropdown(
                 label="预算维度",
                 choices=[TOTAL_BUDGET_LABEL] + categories,

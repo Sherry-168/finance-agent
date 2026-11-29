@@ -5,70 +5,88 @@
    ------------------------------------------------------------------ */
 
 :root {
-    /* v2.2 设计令牌：单一主色系（深青绿骨架 + 青绿行动色） */
+    /* 设计系统：Modern Fintech Dashboard + 克制 Soft UI（单一来源） */
+    --fa-brand-900: #123B33;
+    --fa-brand-800: #123B33;
+    --fa-brand-700: #14584E;
+    --fa-brand-600: #0F6B5C;
+    --fa-brand-500: #0B6B59;
+    --fa-brand-300: #78B8A8;
+    --fa-brand-50: #E5F0EA;
 
-    /* 主色 5 阶 */
-    --fa-deep: #0B3D38;          /* 侧栏渐变起点（顶部） */
-    --fa-deep-2: #104A44;        /* 侧栏渐变终点（底部） */
-    --fa-primary-dark: #0F9D8A;  /* 主按钮渐变起点（深端） */
-    --fa-primary: #14B8A6;       /* 主按钮渐变终点 / 行动色 */
-    --fa-accent: #2DD4BF;        /* 高亮辅助：激活圆点 / Logo / 进度起点 */
-    --fa-primary-soft: #EEFAF8;  /* 浅底 1：分段容器 / 聚焦外发光 / 解析芯片 */
-    --fa-tag-bg: #D7F2EE;        /* 浅底 2：例句 chip / 字段标签底 */
+    /* 旧名兼容：业务样式继续引用旧名，值统一指向新令牌 */
+    --fa-deep: var(--fa-brand-900);
+    --fa-deep-2: var(--fa-brand-800);
+    --fa-primary-dark: var(--fa-brand-700);
+    --fa-primary: var(--fa-brand-500);
+    --fa-accent: var(--fa-brand-300);
+    --fa-primary-soft: var(--fa-brand-50);
+    --fa-tag-bg: #D7F2EE;
 
-    /* 中性 4 级：页面底带绿灰，托起纯白卡片 */
-    --fa-bg: #F4F7F6;
-    --fa-surface: #FFFFFF;
-    --fa-surface-2: #F4F7F6;
-    --fa-border: #E5E9E8;
+    --fa-ink: #1F2A26;
+    --fa-ink-2: #3C4A44;
+    --fa-muted: #56635C;
+    --fa-muted-2: #6B776F;
+    --fa-bg: #F5F1E8;
+    --fa-surface: #FFFCF5;
+    --fa-surface-2: #EDE7DA;
+    --fa-border: #D8D0C0;
 
-    /* 文字 4 级 + 侧栏专属 3 级 */
-    --fa-ink: #1F2937;
-    --fa-muted: #6B7280;
-    --fa-muted-2: #9CA3AF;
     --fa-side-ink: #E6F4F1;
-    --fa-side-muted: #9DC9C2;
-    --fa-side-group: #7FB2AB;
+    --fa-side-muted: #A7CFC8;
+    --fa-side-group: #8FC2BA;
 
-    /* 功能色：只做语义，不做面（高饱和总面积 ≤5%） */
-    --fa-over: #E05B5B;          /* 支出红，只给数字 */
-    --fa-income: #16A34A;        /* 收入绿，只给数字 */
-    --fa-warning: #F5C26B;       /* 暖黄，预算进度末端 */
-    --fa-warning-soft: #FEF3C7;  /* 待确认胶囊底 */
-    --fa-pending-ink: #B45309;   /* 待确认胶囊文字 */
-    --fa-over-soft: #FDEDED;     /* 超支语义轻底 */
-    --fa-over-line: #F3C8C4;     /* 超支语义浅描边 */
-    --fa-warning-line: #F5D9A8;  /* 预警语义浅描边 */
-    --fa-success: #16A34A;
-    --fa-warning-strong: #F5C26B;
-    --fa-over-strong: #E05B5B;
+    /* 语义色：文字色满足 4.5:1，填充色单独定义 */
+    --fa-over: #A52A22;
+    --fa-over-soft: #F7DFDA;
+    --fa-over-line: #D98B80;
+    --fa-over-fill: #B4422E;
+    --fa-income: #2F6E4F;
+    --fa-success: #2F6E4F;
+    --fa-success-soft: #E3EFE6;
+    --fa-warning: #9A5B0B;
+    --fa-warning-soft: #F6E7C8;
+    --fa-warning-line: #D8B15E;
+    --fa-warning-fill: #9A5B0B;
+    --fa-pending-ink: #9A5B0B;
+    --fa-warning-strong: var(--fa-warning-fill);
+    --fa-over-strong: var(--fa-over-fill);
 
-    /* 类别 chip 8 色：与 charts.py 的 CHART_PALETTE 同源，保证图表视觉记忆一致 */
-    --fa-cat-food: #0F9D8A;
-    --fa-cat-transport: #14B8A6;
-    --fa-cat-shopping: #2DD4BF;
-    --fa-cat-housing: #104A44;
-    --fa-cat-entertainment: #6B7280;
-    --fa-cat-medical: #9CA3AF;
-    --fa-cat-education: #F5C26B;
-    --fa-cat-other: #E05B5B;
+    /* 类别 8 色：与 charts.py CHART_PALETTE 同源 */
+    --fa-cat-food: #0E7C69;
+    --fa-cat-transport: #2F6FB0;
+    --fa-cat-shopping: #B4422E;
+    --fa-cat-housing: #6C5BA8;
+    --fa-cat-entertainment: #4B5A53;
+    --fa-cat-medical: #9C4A5A;
+    --fa-cat-education: #3D7A8C;
+    --fa-cat-other: #8A6A3B;
 
-    /* 圆角三档：14 卡片 / 10 控件 / 999 胶囊；间距只用 4 的倍数 */
     --fa-radius: 14px;
     --fa-radius-ctrl: 10px;
     --fa-radius-pill: 999px;
-    --fa-shadow-sm: 0 1px 2px rgba(16, 74, 68, .06);
-    --fa-shadow: 0 1px 2px rgba(16, 74, 68, .06), 0 8px 24px rgba(16, 74, 68, .08);
-    --fa-shadow-lg: 0 2px 6px rgba(16, 74, 68, .08), 0 20px 48px rgba(16, 74, 68, .10);
-    --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px;
+    --fa-shadow-sm: 0 1px 2px rgba(15, 23, 42, .05);
+    --fa-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 8px 24px rgba(15, 23, 42, .07);
+    --fa-shadow-lg: 0 2px 6px rgba(15, 23, 42, .06), 0 20px 48px rgba(15, 23, 42, .10);
+
+    --font-sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", -apple-system, "Segoe UI", sans-serif;
+    --font-num: "Bahnschrift", "DIN Alternate", "Roboto Condensed", Consolas, monospace;
+    --font-title: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif;
+    --fa-seal: #B4422E;
+    --fa-pressure-ok: #93DDB4; --fa-pressure-warn: #F2CE86; --fa-pressure-over: #F08673;
+    --fa-rule: 1px dashed var(--fa-border);
+    --fa-motion-fast: 160ms; --fa-motion: 220ms; --fa-motion-slow: 320ms;
+    --fa-ease: cubic-bezier(.2,.7,.2,1);
+    --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px;
     --sidebar-w: 232px;
     --panel-w: 288px;
+    --z-base: 0; --z-sticky: 20; --z-dropdown: 40; --z-overlay: 60; --z-toast: 80;
 
     /* 兼容旧令牌名 */
     --brand: var(--fa-primary);
     --brand-dark: var(--fa-primary-dark);
     --brand-soft: var(--fa-primary-soft);
-    --warning: var(--fa-warning);
+    --warning: var(--fa-warning-fill);
     --danger: var(--fa-over);
     --bg: var(--fa-bg);
     --surface: var(--fa-surface);
@@ -93,10 +111,14 @@
 
 .gradio-container {
     background: var(--fa-bg) !important;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
-        "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif !important;
+    font-family: var(--font-sans) !important;
+    font-size: 14px !important;
+    line-height: 1.6 !important;
     max-width: 1440px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
     padding: 20px 32px 32px !important;
+    overflow-x: clip !important;
 }
 
 button, input, textarea, select {
@@ -182,16 +204,7 @@ footer {
 }
 
 /* 对话区头部的 8px 绿点 */
-.fa-section-title::before {
-    content: "";
-    width: 8px;
-    height: 8px;
-    flex: none;
-    border-radius: 50%;
-    background: var(--fa-primary);
-}
-
-/* 用一个小圆点代替生硬的左边框，作为区块标题的视觉锚点 */
+/* 用一个小圆点代替生硬的左边框，作为区块标题的视觉锚点（单一来源） */
 .fa-section-title::before {
     content: "";
     width: 6px;
@@ -329,16 +342,24 @@ footer {
 
 /* ------------------------------ 图表容器 ------------------------------ */
 .fa-chart {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
     border: 1px dashed var(--fa-border);
     border-radius: 12px;
     background: #fbfdfc;
-    height: 300px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
+    min-height: 340px;
+    padding: 8px;
+    display: block;
     color: var(--fa-muted);
+    overflow: visible;
+}
+
+.fa-chart .js-plotly-plot,
+.fa-chart .plot-container,
+.fa-chart .svg-container {
+    width: 100% !important;
+    height: 320px !important;
 }
 
 .fa-chart-placeholder-title {
@@ -349,6 +370,51 @@ footer {
 
 .fa-chart-placeholder-desc {
     font-size: 11.5px;
+}
+
+.fa-chart-data {
+    margin-top: 8px;
+    border: 1px solid var(--fa-border);
+    border-radius: var(--fa-radius-ctrl);
+    background: var(--fa-surface);
+    font-size: 12px;
+    color: var(--fa-muted);
+}
+
+.fa-chart-data > summary {
+    cursor: pointer;
+    padding: 8px 12px;
+    font-weight: 600;
+    color: var(--fa-primary-dark);
+}
+
+.fa-chart-data > summary:focus-visible {
+    outline: 2px solid var(--fa-primary);
+    outline-offset: -2px;
+}
+
+.fa-chart-data-intro {
+    padding: 0 12px 8px;
+    color: var(--fa-pending-ink);
+}
+
+.fa-chart-data-scroll {
+    max-height: 220px;
+    overflow: auto;
+    padding: 0 12px 12px;
+}
+
+.fa-chart-data table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+
+.fa-chart-data th,
+.fa-chart-data td {
+    padding: 6px 8px;
+    text-align: left;
+    border-bottom: 1px solid var(--fa-border);
 }
 
 /* ------------------------------ 草稿确认卡 ------------------------------ */
@@ -577,7 +643,7 @@ footer {
 }
 
 .fa-budget-alert.is-warning {
-    color: var(--fa-warning);
+    color: var(--fa-pending-ink);
     background: var(--fa-warning-soft);
 }
 
@@ -659,6 +725,8 @@ footer {
 }
 
 .fa-chat .message-wrap {
+    gap: 14px !important;
+    max-width: 76% !important;
     border-radius: 12px;
 }
 
@@ -680,7 +748,7 @@ footer {
 }
 
 .fa-tip.is-warn {
-    color: var(--fa-warning);
+    color: var(--fa-pending-ink);
     background: var(--fa-warning-soft);
     border-left-color: var(--fa-warning);
 }
@@ -695,18 +763,10 @@ footer {
 /* 参考 shadcn / chatcn 的轻量气泡：靠留白和柔和投影分层，不靠加粗描边。
    用户侧品牌色实心、AI 侧白底，圆角大且各留一个“尖角”指向对方。 */
 .fa-chat .message-row,
-.fa-chat .message-wrap {
-    gap: 14px !important;
-}
-
-.fa-chat .message-wrap {
-    max-width: 76% !important;
-}
-
 .fa-chat {
     background: transparent !important;
     /* P0-2：对话区吃掉剩余视口高度；预留两行例句与输入栏的位置 */
-    height: clamp(340px, calc(100vh - 440px), 880px) !important;
+    height: clamp(340px, calc(100dvh - 440px), 880px) !important;
     min-height: 340px !important;
 }
 
@@ -729,7 +789,10 @@ footer {
     padding: 12px 15px !important;
     font-size: 13.5px !important;
     line-height: 1.75 !important;
+    width: 76% !important;
+    min-width: 240px !important;
     max-width: 76% !important;
+    flex: 0 0 auto !important;
     border-radius: var(--fa-radius) !important;
     box-shadow: 0 1px 2px rgba(16, 74, 68, .06), 0 8px 20px rgba(16, 74, 68, .08) !important;
 }
@@ -1100,12 +1163,6 @@ button.fa-attach-item::after {
 }
 
 /* 🎤 浮层：锚定在右侧麦克风按钮上方（right 留出最右侧发送按钮的宽度） */
-.fa-voice-panel {
-    left: auto !important;
-    right: 48px !important;
-    width: 286px !important;
-}
-
 .fa-attach-foot {
     align-items: center !important;
     min-height: 38px !important;
@@ -1141,11 +1198,32 @@ button.fa-attach-item::after {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 10px 16px;
-    border-radius: 12px;
+    min-height: 40px;
     margin-bottom: 4px;
-    font-size: 14px;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+    padding: 8px 14px;
+    border: none !important;
+    border-radius: var(--fa-radius-ctrl);
+    background: var(--fa-surface-2) !important;
+    box-shadow: none !important;
+    font-size: 11.5px;
+    color: var(--fa-muted);
+}
+
+.fa-banner-icon {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    background: currentColor;
+    -webkit-mask: var(--fa-warning-icon) center / contain no-repeat;
+    mask: var(--fa-warning-icon) center / contain no-repeat;
+}
+
+.fa-banner-icon.is-warning {
+    --fa-warning-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3Cline x1='12' y1='9' x2='12' y2='13'/%3E%3Cline x1='12' y1='17' x2='12.01' y2='17'/%3E%3C/svg%3E");
+}
+
+.fa-banner-icon.is-over {
+    --fa-warning-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cline x1='15' y1='9' x2='9' y2='15'/%3E%3Cline x1='9' y1='9' x2='15' y2='15'/%3E%3C/svg%3E");
 }
 
 .fa-banner.is-over {
@@ -1156,7 +1234,7 @@ button.fa-attach-item::after {
 
 .fa-banner.is-warning {
     background: var(--fa-warning-soft);
-    color: var(--fa-warning);
+    color: var(--fa-pending-ink);
     border: 1px solid var(--fa-warning-line);
 }
 
@@ -1191,17 +1269,23 @@ button.fa-attach-item::after {
     padding: 0 6px;
     font-size: 11px;
     font-weight: 600;
-    color: var(--fa-warning);
+    color: var(--fa-pending-ink);
     background: var(--fa-warning-soft);
     border: 1px solid var(--fa-warning-strong);
     border-radius: 6px;
     vertical-align: middle;
 }
 
-/* ---------------------------------------------------------------- 隐藏 Plotly 默认工具栏（P0-5） */
+/* ---------------------------------------------------------------- Plotly 工具栏：弱化但保留导出能力 */
 .js-plotly-plot .modebar,
 .modebar-container {
-    display: none !important;
+    opacity: .5 !important;
+    transition: opacity .15s ease !important;
+}
+
+.js-plotly-plot:hover .modebar,
+.js-plotly-plot:focus-within .modebar {
+    opacity: 1 !important;
 }
 
 /* ---------------------------------------------------------------- 仪表盘首屏（P1-3 / B5） */
@@ -1382,7 +1466,7 @@ button.fa-attach-item::after {
     width: 100% !important;
     max-width: 100% !important;
     height: auto !important;
-    min-height: 100vh !important;
+    min-height: 100dvh !important;
     overflow: visible !important;
 }
 
@@ -1411,7 +1495,7 @@ button.fa-attach-item::after {
     width: var(--sidebar-w) !important;
     max-width: var(--sidebar-w) !important;
     height: auto !important;
-    min-height: 100vh !important;
+    min-height: 100dvh !important;
     box-sizing: border-box !important;
     padding: 16px 12px !important;
     overflow: visible !important;
@@ -1479,6 +1563,8 @@ button.fa-attach-item::after {
     flex-direction: column;
     gap: 2px;
     min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
 }
 
 .fa-side-budget-label > span {
@@ -1487,11 +1573,12 @@ button.fa-attach-item::after {
 }
 
 .fa-side-budget-top b {
-    font-size: clamp(18px, 1.5vw, 22px);
+    font-size: 20px;
     color: var(--fa-side-ink);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    letter-spacing: -.02em;
 }
 
 /* ------------------------------ B5：侧栏迷你环形进度 ------------------------------ */
@@ -1556,11 +1643,25 @@ button.fa-attach-item::after {
     color: var(--fa-side-muted);
 }
 
+/* 标签与金额上下两行，避免长数字（如 -¥4,091.03）被省略号截断 */
 .fa-side-budget-meta > span {
     min-width: 0;
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+}
+.fa-side-budget-meta > span:last-child { text-align: right; }
+.fa-side-budget-meta i { font-style: normal; opacity: .8; font-size: 10.5px; }
+.fa-side-budget-meta b {
+    font-weight: 600;
+    font-size: 12px;
+    color: var(--fa-side-ink);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 .fa-side-budget-note {
@@ -1813,21 +1914,10 @@ button.fa-attach-item::after {
 }
 
 /* ------------------------------ v2 提示条与动效 ------------------------------ */
-.fa-banner {
-    min-height: 40px;
-    padding: 8px 14px;
-    border: none !important;
-    border-radius: var(--fa-radius-ctrl);
-    background: var(--fa-surface-2) !important;
-    box-shadow: none !important;
-    font-size: 11.5px;
-    color: var(--fa-muted);
-}
-
 .fa-banner.is-warning {
     background: var(--fa-warning-soft) !important;
-    color: var(--fa-warning) !important;
-    border: 1px solid var(--fa-warning) !important;
+    color: var(--fa-pending-ink) !important;
+    border: 1px solid var(--fa-warning-line) !important;
 }
 
 .fa-banner.is-over {
@@ -1842,6 +1932,8 @@ button.fa-attach-item::after {
 
 /* ------------------------------ v2 语音弹窗 ------------------------------ */
 .fa-voice-panel {
+    left: auto !important;
+    right: 48px !important;
     width: 360px !important;
     padding: 32px !important;
     border-radius: 20px !important;
@@ -2033,8 +2125,8 @@ button.fa-attach-item::after {
 }
 
 /* ------------------------------ 顶部操作高度统一 ------------------------------ */
-.fa-banner-wrap,
-.fa-banner-wrap > div,
+/* 注意：横幅容器 .fa-banner-wrap 不锁高度，两行提醒需自适应展开；
+   仅统一跳转按钮与关闭按钮的操作高度。 */
 .fa-jump-btn,
 .fa-jump-btn button,
 .fa-banner-close,
@@ -2112,8 +2204,7 @@ button.fa-attach-item::after {
 /* 3) 文字换行：字段值和数据行单向截断，不撑破卡片 */
 .fa-field-value,
 .fa-today-row b,
-.fa-dash-row b,
-.fa-side-budget-meta span {
+.fa-dash-row b {
     min-width: 0 !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
@@ -2206,4 +2297,1530 @@ button.fa-attach-item::after {
     }
 }
 
+/* ==================================================================
+   优化方案落地：可操作尺寸 / 响应式断点 / 表格 / 高对比度
+   ================================================================== */
 
+/* 触控目标统一 ≥44px，避免移动端误点 */
+.fa-toolbar button,
+.fa-toolbar button button,
+.fa-sidebar button,
+.fa-example-chip,
+.fa-text-btn,
+.fa-voice-btn,
+.fa-icon-btn,
+.fa-jump-btn,
+.fa-jump-btn button,
+.fa-banner-close,
+.fa-banner-close button,
+.fa-tip-close,
+.fa-tip-close button {
+    height: 44px !important;
+    min-height: 44px !important;
+}
+
+/* 自定义侧栏按钮补上选中语义的视觉反馈 */
+.fa-sidebar button[aria-selected="true"] {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .55) !important;
+}
+
+.fa-sidebar button[aria-selected="false"] {
+    opacity: .82;
+}
+
+/* 统一表格观感：斑马纹、hover、横向滚动保护 */
+.fa-table,
+.fa-table table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 12.5px !important;
+}
+
+.fa-table th,
+.fa-table td {
+    padding: 9px 10px !important;
+    text-align: left !important;
+    border-bottom: 1px solid var(--fa-border) !important;
+}
+
+.fa-table th {
+    background: var(--fa-surface-2) !important;
+    color: var(--fa-ink) !important;
+    font-weight: 650 !important;
+}
+
+.fa-table tbody tr:nth-child(even) {
+    background: #fbfdfc !important;
+}
+
+.fa-table tbody tr:hover {
+    background: var(--fa-primary-soft) !important;
+}
+
+.fa-table .tbl-container,
+.fa-table > div {
+    overflow-x: auto !important;
+}
+
+/* 合并后的断点表：1200 / 900 / 640 */
+@media (max-width: 1200px) {
+    .fa-metric-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+}
+
+@media (max-width: 900px) {
+    .fa-stats-charts {
+        flex-direction: column !important;
+    }
+
+    .fa-stats-charts > .column {
+        flex: 1 1 100% !important;
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .fa-chat-row {
+        flex-direction: column !important;
+    }
+
+    .fa-confirm-col {
+        flex: 1 1 100% !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+    }
+}
+
+@media (max-width: 640px) {
+    .gradio-container {
+        padding: 12px !important;
+    }
+
+    .fa-metric-grid {
+        grid-template-columns: 1fr !important;
+    }
+
+    .fa-toolbar {
+        flex-wrap: wrap !important;
+    }
+
+    .fa-toolbar > .block,
+    .fa-toolbar > .column {
+        flex: 1 1 100% !important;
+        min-width: 0 !important;
+    }
+
+    .fa-chart {
+        min-height: 280px !important;
+    }
+
+    .fa-chart .js-plotly-plot,
+    .fa-chart .plot-container,
+    .fa-chart .svg-container {
+        height: 260px !important;
+    }
+}
+
+/* 高对比度模式：保证卡片边界仍可辨 */
+@media (forced-colors: active) {
+    .fa-banner,
+    .fa-tip,
+    .fa-metric,
+    .fa-draft,
+    .fa-budget-item,
+    .fa-chart,
+    .fa-panel,
+    .fa-chart-data {
+        border: 1px solid CanvasText !important;
+    }
+}
+
+/* ==================================================================
+   组件状态规范（default / hover / focus / active / disabled / loading）
+   ================================================================== */
+button,
+[role="button"],
+.fa-example-chip {
+    cursor: pointer;
+}
+
+:where(button, [role="button"], .fa-example-chip):not(:disabled) {
+    transition: background-color 180ms ease, border-color 180ms ease,
+        box-shadow 180ms ease, color 180ms ease, transform 120ms ease !important;
+}
+
+:where(button, [role="button"], .fa-example-chip):not(:disabled):hover {
+    filter: brightness(1.04);
+}
+
+:where(button, [role="button"], .fa-example-chip):disabled,
+:where(button, [role="button"], .fa-example-chip)[aria-disabled="true"] {
+    opacity: .4 !important;
+    cursor: not-allowed !important;
+    pointer-events: none !important;
+}
+
+button[aria-busy="true"],
+.fa-loading button {
+    position: relative;
+    pointer-events: none !important;
+}
+
+button[aria-busy="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .35), transparent);
+    animation: fa-skeleton 1.2s linear infinite;
+}
+
+@keyframes fa-skeleton {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
+}
+
+.fa-skeleton {
+    background: linear-gradient(90deg, var(--fa-surface-2), #fff, var(--fa-surface-2));
+    background-size: 200% 100%;
+    animation: fa-skeleton 1.2s linear infinite;
+    border-radius: var(--fa-radius-ctrl);
+}
+
+/* 移动端正文 ≥16px，且不允许横向滚动 */
+@media (max-width: 640px) {
+    .gradio-container {
+        font-size: 16px !important;
+        overflow-x: hidden !important;
+    }
+}
+
+
+/* ==================================================================
+   账页 Ledger Sheet 视觉覆盖层（v3.13）
+   以下规则覆盖上面的旧版 Fintech 样式；保留全部 fa-* 类名与事件绑定。
+   ================================================================== */
+
+/* ---------- 全局骨架：书脊 + 内页 ---------- */
+.gradio-container{background:var(--fa-bg);color:var(--fa-ink);font-family:var(--font-sans)}
+/* 左侧固定 + 右侧滚动：Gradio 容器自身成为滚动层，
+   否则其 overflow:hidden 会截断内部 sticky 的滚动上下文，侧栏会跟着滚走。
+   注意：部分 Edge/Chromium 版本不支持 dvh，必须保留 100vh 兜底且不写成唯一值。 */
+.gradio-container{height:100vh;overflow-y:auto!important;overflow-x:hidden}
+.fa-app-shell{display:flex;align-items:flex-start;max-width:1600px;min-height:100vh;margin:0 auto;background:var(--fa-surface)}
+.fa-sidebar{position:sticky;top:0;align-self:flex-start;height:100vh;overflow-y:auto;flex:0 0 232px;width:232px;padding:26px 16px 22px 30px;color:#EAF2EC;background:linear-gradient(178deg,#143E35 0%,var(--fa-brand-900) 60%,#0D2C26 100%);border-right:1px solid #0A241F}
+.fa-sidebar::before{content:"";position:absolute;left:11px;top:0;bottom:0;width:10px;background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.03) 45%,transparent);pointer-events:none}
+.fa-sidebar-brand{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.fa-sidebar-logo{width:34px;height:34px;display:grid;place-items:center;background:var(--fa-surface);color:var(--fa-brand-900);font-family:var(--font-title);font-size:19px;font-weight:700}
+.fa-sidebar-title{font-family:var(--font-title);font-size:16px;font-weight:600;letter-spacing:.02em}
+.fa-sidebar-sub{font-size:11px;color:var(--fa-side-muted)}
+.fa-sidebar .fa-sidebar-btn{display:flex;align-items:center;gap:8px;width:100%;min-height:38px;margin:4px 0;padding:8px 10px;border:1px solid transparent;border-left:3px solid transparent;background:transparent;color:#EAF2EC;font-family:inherit;font-size:13px;text-align:left;cursor:pointer}
+.fa-sidebar .fa-sidebar-btn:hover{background:rgba(255,255,255,.08)}
+.fa-sidebar .fa-sidebar-btn.primary{border-color:rgba(255,255,255,.10);border-left-color:var(--fa-seal);background:var(--fa-brand-700);color:#fff}
+.fa-nav-group{margin:14px 0 5px;padding-left:9px;font-size:11px;letter-spacing:.12em;color:var(--fa-side-group)}
+.fa-side-account{display:flex;align-items:center;gap:9px;margin-top:20px;padding-top:14px;border-top:1px solid rgba(255,255,255,.14)}
+.fa-account-avatar{width:28px;height:28px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.4);border-radius:50%;font-family:var(--font-num);font-size:12px}
+.fa-account-name{font-size:12.5px}
+.fa-account-sub{font-size:10.5px;color:var(--fa-side-muted)}
+.fa-content-col{flex:1;min-width:0;min-height:100vh;display:flex;flex-direction:column;background:var(--fa-bg);position:relative}
+.fa-main-tabs>.tab-nav,.fa-main-tabs .tab-nav{display:none!important}
+.fa-main-tabs{flex:1}
+.fa-view-head{display:flex;align-items:center;justify-content:space-between;padding:14px 24px 6px}
+.fa-view-head-inner{display:flex;flex-direction:column}
+.fa-view-title{font-family:var(--font-title);font-size:21px;font-weight:600;letter-spacing:.02em;line-height:1.3}
+.fa-view-crumb{font-size:12px;color:var(--fa-muted)}
+.fa-view-actions{display:flex;justify-content:flex-end;gap:8px;padding-right:24px}
+.fa-view-actions>*{flex:0 0 auto!important}
+/* 右上角按钮竖排：演示在上、查看预算在下 */
+.fa-view-actions-stack{display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:132px!important;width:132px!important}
+.fa-view-actions-stack>*{flex:0 0 auto!important;width:100%!important;min-height:32px!important;height:32px!important;white-space:nowrap!important}
+.fa-alert-badge{padding:6px 12px;border:1px solid var(--fa-over);background:var(--fa-over-soft);color:#5C1D17;font-family:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.fa-alert-badge:hover{background:var(--fa-over);color:#fff}
+.fa-bottom-tip{margin-top:auto;border-top:1px solid var(--fa-border);background:var(--fa-surface);padding:10px 24px;display:flex;align-items:center;gap:12px}
+.fa-bottom-tip .fa-tip{margin:0;flex:1;background:transparent;border-left:0;padding:0}
+
+/* ---------- 侧栏本月支出：三档压力色阶 ---------- */
+.fa-side-ring{--ring:var(--fa-pressure-ok);width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--ring) calc(var(--pct,0)*1%),rgba(255,255,255,.14) 0);flex:0 0 42px;box-sizing:border-box}
+.fa-side-ring span{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--fa-brand-900);font-family:var(--font-num);font-size:10.5px;color:var(--ring);white-space:nowrap}
+.fa-side-ring.is-ok{--ring:var(--fa-pressure-ok)}
+.fa-side-ring.is-warning{--ring:var(--fa-pressure-warn)}
+.fa-side-ring.is-over{--ring:var(--fa-pressure-over)}
+.fa-side-ring.is-neutral{--ring:#9AA8A2}
+.fa-side-budget-bar i{display:block;height:100%;width:var(--pct,0)%;background:var(--ring,var(--fa-pressure-ok))}
+.fa-side-budget-bar::after{content:"";position:absolute;left:80%;top:0;bottom:0;width:1px;background:#F3CE8A;opacity:.6}
+.fa-side-budget-bar.is-ok{--ring:var(--fa-pressure-ok)}
+.fa-side-budget-bar.is-warning{--ring:var(--fa-pressure-warn)}
+.fa-side-budget-bar.is-over{--ring:var(--fa-pressure-over)}
+.fa-side-budget-bar.is-neutral{--ring:#9AA8A2}
+
+/* ---------- 提醒横幅：对话页内两行完整展示 ---------- */
+/* 横幅被 JS 移入 chat-banner-slot 后，原宿主行不再占位 */
+.fa-banner-host:not(:has(.fa-banner-wrap)){display:none!important}
+.fa-banner-host{padding:0 24px}
+/* Gradio 给 HTML 组件写入固定内联高度，横幅移入后不会重算；
+   强制自适应，避免两行横幅溢出被下方记账台遮挡。 */
+.fa-chat-head,.fa-banner-slot,.fa-banner-wrap{height:auto!important;min-height:0!important}
+.fa-banner-wrap{display:flex;flex-direction:column;gap:6px;min-width:0;width:100%}
+.fa-banner-slot{flex:1;min-width:0}
+.fa-banner{position:relative;display:flex;align-items:flex-start;gap:7px;padding:5px 96px 5px 9px;border:1px solid var(--fa-over);border-left:3px solid var(--fa-over);background:var(--fa-over-soft);color:#5C1D17;min-width:0}
+.fa-banner.is-warning{border-color:var(--fa-warning);border-left-color:var(--fa-warning);background:var(--fa-warning-soft);color:#5B3605}
+.fa-banner.is-anomaly{border-color:var(--fa-over);border-left-color:var(--fa-over);background:var(--fa-over-soft);color:#5C1D17}
+.fa-banner-ico{flex:0 0 auto;width:14px;height:14px;margin-top:2px}
+/* 标题一行、消息一行：按钮固定在右上角，消息独占整行宽度，任何屏宽都不竖排 */
+.fa-banner-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px}
+.fa-banner-title{font-weight:700;font-size:12px;flex:0 0 auto;white-space:nowrap}
+.fa-banner-level{font-weight:400;font-size:11px;opacity:.8;white-space:nowrap}
+.fa-banner-msg{font-size:11.5px;flex:0 0 auto;width:100%;min-width:0;line-height:1.4;overflow-wrap:anywhere;white-space:normal}
+.fa-banner-actions{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:5px}
+.fa-banner .fa-mini-btn,.fa-banner .fa-icon-btn{padding:3px 7px;border:1px solid currentColor;background:transparent;color:inherit;font-family:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
+.fa-banner .fa-icon-btn{width:20px;height:20px;display:grid;place-items:center;line-height:1}
+.fa-banner-notice-text{font-size:11px;opacity:.85}
+.fa-banner-notice{padding:4px 8px;border:1px dashed var(--fa-border);background:var(--fa-surface);font-size:11px;color:var(--fa-muted)}
+
+/* ---------- 记账台：等高双栏 + 草稿卡独立字号 ---------- */
+/* 提示在左、横幅在右并排；横幅占满剩余宽度且可收缩，任何屏宽都不挤压文字 */
+.fa-chat-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,1.35fr);gap:12px;align-items:start;margin-bottom:8px;padding:0 24px}
+.fa-chat-head .fa-section-head{display:block;margin:0;padding:7px 0;border:0;min-width:0;white-space:nowrap}
+.fa-chat-head .fa-section-desc{display:block;margin-top:1px;font-size:12px;color:var(--fa-muted)}
+.fa-chat-console{--fa-chat-fs:clamp(12.5px,calc(1.35vh + 4px),14px);display:grid;grid-template-columns:minmax(0,1fr) 364px;align-items:stretch;margin:0 24px;border:1px solid var(--fa-border);background:var(--fa-surface);font-size:var(--fa-chat-fs)}
+.fa-chat-main{min-width:0;min-height:0;padding:11px;display:flex;flex-direction:column}
+.fa-chat .message{font-size:1em}
+.fa-chat-log{flex:1 1 auto;min-height:235px;max-height:none;overflow-y:auto;padding:10px 11px;background:var(--fa-surface-2);border:1px solid var(--fa-border);display:flex;flex-direction:column;gap:9px}
+.fa-confirm-col{--fa-draft-fs:clamp(13px,calc(1.05vh + 5px),14.5px);min-width:0;min-height:0;padding:12px 14px;border-left:1px solid var(--fa-border);background:var(--fa-bg);display:flex;flex-direction:column;font-size:var(--fa-draft-fs)}
+.fa-confirm-col .fa-section-head{margin-bottom:7px;padding-bottom:5px}
+.fa-confirm-col .fa-section-title{font-family:var(--font-title);font-size:1.15em}
+.fa-confirm-col .fa-section-desc{font-size:.9em}
+.fa-draft-body{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+.fa-draft-body .fa-field-row{display:flex;justify-content:space-between;align-items:center;gap:4px;padding:3px 0;border-bottom:1px solid var(--fa-border);min-width:0}
+.fa-draft-body .fa-field-row:nth-last-child(-n+2){border-bottom:0}
+.fa-field-label{font-size:.94em;color:var(--fa-muted)}
+.fa-field-value{text-align:right;font-size:1em;min-width:0}
+.fa-amount{font-family:var(--font-num);font-variant-numeric:tabular-nums;font-size:1.85em;font-weight:700;color:var(--fa-brand-900)}
+.fa-draft-amount-hint{display:block;font-size:.85em;color:var(--fa-muted)}
+.fa-confirm-col .fa-field label{font-size:.9em;color:var(--fa-muted)}
+.fa-confirm-col .fa-field input,.fa-confirm-col .fa-field select{height:32px;font-size:1em}
+.fa-confirm-col .fa-toolbar .btn{min-height:34px;font-size:1em}
+.fa-confirm-col .fa-date-trigger{height:32px;font-size:1em}
+.fa-today{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;padding:9px 11px}
+.fa-today .fa-section-head{grid-column:1/-1}
+.fa-today-row{font-size:.92em}
+.fa-today-row b{font-family:var(--font-num);font-variant-numeric:tabular-nums;font-size:1em}
+
+/* ---------- 明细管理：账线表格与管理模式 ---------- */
+.fa-table table{border-collapse:collapse;width:100%;font-size:13px}
+.fa-table th{background:var(--fa-surface-2);color:var(--fa-ink);font-weight:600;border-bottom:1px solid var(--fa-border);padding:8px 10px;text-align:left}
+.fa-table td{border-bottom:1px solid var(--fa-border);padding:7px 10px}
+.fa-table tr:hover td{background:var(--fa-surface-2)}
+.fa-table .num,.fa-table td:nth-child(3){font-family:var(--font-num);font-variant-numeric:tabular-nums;text-align:right}
+.fa-pick-col{width:26px}
+.fa-pick{width:17px;height:17px;border:1px solid var(--fa-border);border-radius:50%;background:var(--fa-surface);display:grid;place-items:center;cursor:pointer;color:transparent;font-size:11px}
+.fa-table tr.is-picked{background:var(--fa-success-soft);box-shadow:inset 3px 0 0 var(--fa-brand-600)}
+.fa-table tr.is-picked .fa-pick{background:var(--fa-income);border-color:var(--fa-income);color:#fff}
+.fa-manage-bar{display:flex;align-items:center;gap:10px;min-height:32px;padding:5px 10px;border:1px dashed var(--fa-border);background:var(--fa-surface);font-size:12.5px;color:var(--fa-muted)}
+.fa-row-actions,.fa-flow-panel{display:flex;flex-wrap:wrap;gap:8px;padding:9px 11px;border:1px solid var(--fa-border);background:var(--fa-surface)}
+
+/* ---------- 全站通用：日期 / 月份滑动选择器 ---------- */
+.fa-date-picker{position:relative}
+.fa-date-trigger{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-height:32px;padding:0 9px;border:1px solid var(--fa-border);background:var(--fa-surface);color:var(--fa-ink);font-family:var(--font-num);font-size:1em;cursor:pointer}
+.fa-date-chevron{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;transition:transform var(--fa-motion-fast) var(--fa-ease)}
+.fa-date-trigger[aria-expanded="true"] .fa-date-chevron{transform:rotate(180deg)}
+.fa-date-pop{position:absolute;z-index:60;top:calc(100% + 6px);left:0;width:260px;min-width:260px;padding:12px;border:1px solid var(--fa-border);border-radius:var(--fa-radius-ctrl);background:var(--fa-surface);box-shadow:0 8px 24px rgba(31,42,38,.14);animation:drop var(--fa-motion-fast) var(--fa-ease) both}
+.fa-date-cols{display:flex;gap:10px}
+.fa-date-col{flex:1 1 0;min-width:112px}
+.fa-date-col-head{text-align:center;font-size:12px;color:var(--fa-muted);padding-bottom:6px;border-bottom:1px solid var(--fa-border)}
+.fa-date-scroll{height:160px;overflow-y:auto;scrollbar-width:thin}
+.fa-date-opt{display:block;width:100%;padding:6px 0;border:0;background:transparent;color:var(--fa-ink-2);font-family:var(--font-num);font-size:13.5px;cursor:pointer;text-align:center}
+.fa-date-opt:hover{background:var(--fa-surface-2)}
+.fa-date-opt.is-active{background:var(--fa-brand-50);color:var(--fa-brand-900);font-weight:700}
+.fa-date-pop-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;padding-top:8px;border-top:1px solid var(--fa-border)}
+.fa-date-hint{font-size:11px;color:var(--fa-muted);white-space:nowrap}
+.fa-date-mini{margin-left:auto;padding:7px 18px;border:1px solid var(--fa-brand-600);border-radius:var(--fa-radius-ctrl);background:var(--fa-brand-700);color:#fff;font-family:inherit;font-size:13px;cursor:pointer}
+
+/* ---------- 统计页：语义配色与环图 ---------- */
+.fa-metric[data-tone]{position:relative;border-top:3px solid var(--fa-brand-600)}
+.fa-metric[data-tone="total"]{--tone:var(--fa-brand-600)}
+.fa-metric[data-tone="count"]{--tone:var(--fa-cat-transport)}
+.fa-metric[data-tone="avg"]{--tone:var(--fa-warning)}
+.fa-metric[data-tone]{border-top-color:var(--tone)}
+.fa-metric[data-tone]::after{content:"";position:absolute;right:0;top:0;bottom:0;width:3px;background:var(--tone)}
+.fa-metric-value{font-family:var(--font-num);font-variant-numeric:tabular-nums;color:var(--tone)}
+.fa-chart-box[data-chart]{border-top:3px solid var(--fa-cat-food)}
+.fa-chart-box[data-chart="trend"]{border-top-color:var(--fa-cat-transport)}
+.fa-chart-canvas{background-color:rgba(14,124,105,.035)}
+.fa-chart-box[data-chart="trend"] .fa-chart-canvas{background-color:rgba(47,111,176,.035)}
+.fa-donut{position:relative;width:180px;height:180px;flex:0 0 180px;display:grid;place-items:center}
+.fa-donut-center{position:absolute;z-index:1;width:88px;text-align:center;line-height:1.1;pointer-events:none}
+.fa-donut-center b{display:block;font-family:var(--font-num);font-size:18px;color:var(--fa-brand-900);white-space:nowrap}
+.fa-donut-center span{display:block;margin-top:3px;font-size:10px;color:var(--fa-muted);white-space:nowrap}
+.fa-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;margin-top:20px;padding-top:12px;border-top:1px solid var(--fa-border);font-size:12px;line-height:1.4}
+.fa-legend>div{display:flex;align-items:center;gap:6px;min-width:0;padding:3px 4px;margin:0;white-space:nowrap}
+.fa-legend i{width:9px;height:9px;flex:0 0 9px}
+.fa-legend span:last-child{margin-left:auto;font-family:var(--font-num);color:var(--fa-muted)}
+.js-plotly-plot .slice{transition:transform var(--fa-motion) var(--fa-ease),filter var(--fa-motion) var(--fa-ease)}
+.js-plotly-plot .slice.is-pulled,.js-plotly-plot .slice:focus{transform:translate(var(--dx,0),var(--dy,0));filter:drop-shadow(0 3px 4px rgba(31,42,38,.24))}
+
+/* ---------- 预算中心：80% 刻度竖线（无文字标注） ---------- */
+.fa-bar{position:relative;overflow:hidden}
+.fa-bar::after{content:"";position:absolute;left:80%;top:0;bottom:0;width:1px;background:var(--fa-brand-900);opacity:.45}
+.fa-bar-mark{display:none!important}
+
+/* ---------- 动效与降级 ---------- */
+@keyframes fa-drop{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fa-print{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fa-stamp{from{opacity:0;transform:rotate(-11deg) scale(.92)}to{opacity:1;transform:rotate(-11deg) scale(1)}}
+.fa-banner{animation:fa-drop var(--fa-motion) var(--fa-ease) both}
+.fa-chat .message{animation:fa-print var(--fa-motion) var(--fa-ease) both}
+.fa-seal-mark{animation:fa-stamp var(--fa-motion-slow) var(--fa-ease) both}
+:focus-visible{outline:2px solid var(--fa-brand-500);outline-offset:2px}
+
+/* ---------- 响应式断点 ---------- */
+@media (max-width:1199px){
+  .fa-page{padding:16px 18px 22px}
+  /* 窄屏下草稿卡收窄到 300px，保证对话气泡不被压成竖条 */
+  .fa-chat-console{grid-template-columns:minmax(0,1fr) 300px}
+  .fa-chat-head,.fa-banner-host{padding-left:18px;padding-right:18px}
+  .fa-chat-console{margin-left:18px;margin-right:18px}
+  .fa-view-head,.fa-view-actions{padding-left:18px;padding-right:18px}
+}
+@media (max-width:900px){
+  .fa-sidebar{flex-basis:64px;width:64px;padding:20px 8px;align-items:center}
+  .fa-sidebar::before{left:6px}
+  .fa-sidebar-brand>div:last-child,.fa-side-budget,.fa-nav-group,.fa-side-account>div:last-child,.fa-sidebar-btn span{display:none}
+  .fa-sidebar-brand{justify-content:center}
+  .fa-sidebar .fa-sidebar-btn{justify-content:center;padding:10px 0}
+  .fa-chat-console{grid-template-columns:1fr}
+  .fa-confirm-col{border-left:0;border-top:1px solid var(--fa-border)}
+}
+@media (max-width:640px){
+  .gradio-container{font-size:16px}
+  .fa-page{padding:12px 12px 20px}
+  .fa-chat-head,.fa-banner-host,.fa-view-head,.fa-view-actions{padding-left:12px;padding-right:12px}
+  .fa-chat-console{margin-left:12px;margin-right:12px}
+  .fa-chat-head{grid-template-columns:1fr;gap:4px}
+  .fa-chat-head .fa-section-head{white-space:normal}
+  .fa-banner .fa-banner-body{flex-direction:column;align-items:flex-start}
+  .fa-banner-msg{flex:1 1 auto;width:100%}
+  .fa-metric-grid{grid-template-columns:1fr!important}
+  .fa-date-pop{width:240px;min-width:240px}
+}
+@media (max-height:760px){
+  .fa-page#tab-chat{padding-top:12px;padding-bottom:14px}
+  .fa-view-head{padding-top:10px;padding-bottom:4px}
+  .fa-chat-console{--fa-chat-fs:clamp(12px,calc(1.15vh + 4px),13px)}
+  .fa-confirm-col{--fa-draft-fs:clamp(12.5px,calc(1vh + 5px),13.5px)}
+  .fa-chat-log{min-height:190px}
+  .fa-chat-head{margin-bottom:7px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .js-plotly-plot .slice.is-pulled,.js-plotly-plot .slice:focus{transform:none!important;filter:none!important;stroke-width:3}
+}
+
+/* 日期选择器：原生 Textbox 保留在 DOM 中同步数据，视觉上由触发按钮替代 */
+.fa-date-picker .fa-date-native{
+  position:absolute!important;width:1px!important;height:1px!important;
+  padding:0!important;margin:-1px!important;opacity:0!important;
+  pointer-events:none!important;overflow:hidden!important;
+}
+.fa-date-picker>.fa-date-trigger{min-height:34px}
+.fa-date-picker label{display:block;margin-bottom:4px;font-size:12px;color:var(--fa-muted)}
+
+/* 明细管理模式补充样式 */
+.fa-legacy-edit{display:none!important}
+.fa-manage-btn{border:1px solid var(--fa-brand-600)!important;color:var(--fa-brand-700)!important}
+.fa-manage-bar{min-height:34px;padding:6px 11px;border:1px dashed var(--fa-border);background:var(--fa-surface);font-size:12.5px;color:var(--fa-muted)}
+.fa-flow-hint{font-size:12px;color:var(--fa-muted)}
+.fa-flow-panel{display:flex;flex-direction:column;gap:8px;padding:11px;border:1px solid var(--fa-border);background:var(--fa-surface)}
+.fa-pick-col{width:26px}
+.fa-pick{width:17px;height:17px;border:1px solid var(--fa-border);border-radius:50%;background:var(--fa-surface);display:grid;place-items:center;cursor:pointer;font-size:11px;color:transparent}
+
+/* 视图标题行：标题占满剩余宽度，按钮靠右 */
+.fa-view-head{display:flex;align-items:center;gap:10px}
+.fa-view-head>.fa-view-head-title{flex:1 1 auto!important;min-width:0}
+.fa-view-head>.fa-view-head-title .fa-view-title{font-family:var(--font-title);font-size:21px;font-weight:600;line-height:1.3}
+.fa-view-head>.fa-view-head-title .fa-view-crumb{font-size:12px;color:var(--fa-muted)}
+.fa-view-head>button,.fa-view-head>.gr-button{flex:0 0 auto!important}
+.fa-view-actions{display:none}
+
+/* ==================================================================
+   v3.15 实测修复：按用户截图逐项校准
+   ================================================================== */
+/* ① 左侧固定：旧版 height:auto!important / overflow:visible!important 会让
+   sticky 失效，必须同等优先级后置覆盖；隐藏侧栏滚动条避免预算卡旁出现竖线。 */
+.gradio-container{height:100vh!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;padding:12px 16px 16px!important}
+.fa-app-shell{min-height:100vh!important;max-width:none!important}
+.fa-sidebar{position:sticky!important;top:0!important;align-self:flex-start!important;height:100vh!important;overflow-y:auto!important;scrollbar-width:none!important}
+.fa-sidebar::-webkit-scrollbar{display:none!important}
+.fa-content-col{min-height:100vh!important;padding:12px 16px 16px!important}
+
+/* ② 横幅移到「对话记账」标题右侧：JS 插入 #view-banner-slot，宽屏并排、窄屏自适应 */
+.fa-view-head{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}
+.fa-view-head>.fa-view-head-title{grid-column:1;grid-row:1}
+.fa-view-head>.fa-view-actions-stack{grid-column:3;grid-row:1}
+#view-banner-slot{grid-column:2;grid-row:1;min-width:0}
+#view-banner-slot .fa-banner-wrap{width:100%}
+body.fa-view-chat .fa-view-head>.fa-alert-badge{display:none!important}
+body:not(.fa-view-chat) #view-banner-slot{display:none!important}
+#view-banner-slot .fa-banner{padding:5px 76px 5px 9px}
+#view-banner-slot .fa-banner-msg{font-size:11px;line-height:1.35}
+.fa-chat-head{display:block!important;padding:0 18px!important;margin-bottom:8px}
+.fa-chat-head .fa-section-head{display:inline-block!important;padding:0!important}
+
+/* ③ 对话区：拉宽、限高、气泡严格包住文字（旧规则同时命中内外两层 .message） */
+.fa-chat-console{grid-template-columns:minmax(0,1fr) 300px!important;margin:0 18px!important}
+.fa-chat-main{padding:10px!important}
+.fa-chat{height:clamp(220px,32vh,320px)!important;width:100%!important;margin:0 0 8px!important;padding:0!important;overflow-y:auto!important}
+.fa-chat .wrapper,.fa-chat .wrapper>*{width:100%!important;min-width:0!important}
+.fa-chat .bot.message,.fa-chat .user.message{padding:0!important;max-width:100%!important;background:transparent!important;border:0!important;box-shadow:none!important;margin:0 0 8px!important}
+.fa-chat .message .message{padding:10px 13px!important;height:auto!important;min-height:0!important;max-width:96%!important;overflow:visible!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word!important;box-sizing:border-box!important}
+.fa-chat .message-content,.fa-chat .md,.fa-chat .latest{white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word!important}
+.fa-chat .message sub{display:block;margin-top:3px;font-size:10px;opacity:.65}
+
+/* ④ 草稿卡填满右栏，今日概览改成上下对齐的完整行，避免数字被截断 */
+.fa-confirm-col{padding:10px 12px!important}
+.fa-confirm-col>.block,.fa-confirm-col .fa-draft,.fa-confirm-col .fa-draft-body{width:100%!important;box-sizing:border-box!important}
+.fa-today{grid-template-columns:1fr!important;row-gap:2px}
+.fa-today-row{display:flex!important;justify-content:space-between;align-items:baseline;gap:10px;padding:3px 0!important;border-bottom:1px dashed var(--fa-border)}
+.fa-today-row:last-of-type{border-bottom:0}
+.fa-today-row b{white-space:normal!important;text-align:right;max-width:62%;overflow-wrap:anywhere}
+@media (min-width:1400px){.fa-today{grid-template-columns:1fr 1fr!important}}
+
+/* ⑤ 预算卡竖线：80% 刻度伪元素没有相对定位的父级，被撑到 150px 穿透卡片 */
+.fa-side-budget-bar{position:relative!important}
+.fa-side-budget-bar::after{bottom:0!important;height:100%!important;top:0!important}
+
+/* ⑥ 窄屏横幅占满整行（标题下方的右侧区域），宽屏仍与标题并排，彻底避免挤压 */
+@media (max-width:1199px){
+  .fa-view-head{grid-template-columns:1fr auto!important}
+  .fa-view-head>.fa-view-head-title{grid-column:1;grid-row:1}
+  .fa-view-head>.fa-view-actions-stack{grid-column:2;grid-row:1}
+  #view-banner-slot{grid-column:1/-1;grid-row:2;width:100%;justify-self:stretch}
+  #view-banner-slot .fa-banner{padding-right:86px}
+  #view-banner-slot .fa-banner-msg{font-size:11.5px;line-height:1.4}
+}
+
+/* ⑦ 继续拉宽对话区、压缩对话高度、气泡严格包住文字 */
+.fa-content-col{padding-left:8px!important;padding-right:8px!important}
+.fa-chat-console{margin:0 8px!important;grid-template-columns:minmax(0,1fr) 280px!important}
+/* v3.16：消息区吃掉记账台剩余高度，输入栏沉到底部，消除输入栏下方大片空白。
+   高度由父级 flex 分配 + overflow-y:auto 兜底，消息变多时只在区内滚动，不会把页面撑长。 */
+.fa-chat{height:auto!important;min-height:180px!important;max-height:none!important;flex:1 1 auto!important;overflow-y:auto!important}
+#view-banner-slot .fa-banner{padding-right:112px!important}
+/* ⑧ 对话消息行旧规则 min-height:340px 会把气泡顶出可视区，压回自然高度 */
+.fa-chat .message-row{min-height:0!important;height:auto!important;margin:0 0 8px!important}
+.fa-chat .wrapper{justify-content:flex-start!important}
+.fa-chat .message .message{font-size:12.5px!important;line-height:1.55!important;padding:8px 11px!important}
+.fa-chat-console{--fa-chat-fs:12.5px!important}
+.fa-chat .bot.message,.fa-chat .user.message{width:100%!important;box-sizing:border-box!important}
+.fa-chat .message .message{width:100%!important;max-width:100%!important}
+.fa-confirm-col{padding-right:4px!important}
+.fa-confirm-col>.block{margin-right:0!important}
+
+/* v3.16 修订：宽屏把记账台高度锁进首屏，输入栏贴底且仍可见；
+   窄屏（<1200px）例句按钮会折行，保留自然高度由页面滚动兜底。 */
+@media (min-width:1200px){
+  /* 不能用 body.fa-view-chat，也不能用 :has()（当前 Edge 不支持）。
+     由 PLACE_BANNER_JS 给 .fa-app-shell 加 fa-view-chat-shell 类后再命中。
+     右栏草稿卡内容会把记账台撑到 670px，左栏被迫等高才留下大片空白；
+     这里按视口给记账台定高，左栏消息区 flex 吃掉剩余空间、输入栏贴底，
+     右栏改为内部滚动，今日概览仍可滚到。 */
+  .fa-view-chat-shell .fa-main-tabs{flex:0 0 auto!important}
+  /* Gradio 的 .column 默认 flex-wrap:wrap，空间不足会把输入栏换到「第二列」顶部与消息区重叠 */
+  .fa-view-chat-shell .fa-chat-main{flex-wrap:nowrap!important;overflow:hidden!important}
+  .fa-view-chat-shell .fa-chat-console{height:clamp(400px,calc(100vh - 441px),860px)!important;align-items:stretch!important}
+  .fa-view-chat-shell .fa-chat{height:auto!important;min-height:140px!important;max-height:none!important;flex:1 1 auto!important;overflow-y:auto!important}
+  .fa-view-chat-shell .fa-confirm-col{flex-wrap:nowrap!important;overflow-y:auto!important;scrollbar-width:thin!important}
+  .fa-view-chat-shell .fa-confirm-col::-webkit-scrollbar{width:5px!important}
+}
+/* 矮屏：flex 分配在 380px 记账台里会把输入栏挤回顶部，直接定高避免溢出 */
+@media (min-width:1200px) and (max-height:820px){
+  .fa-view-chat-shell .fa-chat{height:140px!important;min-height:140px!important;flex:0 0 auto!important}
+}
+
+/* ==================================================================
+   v3.17 侧栏：与效果图对齐（全部菜单一屏可见）
+   Gradio 的 .column 默认 flex-wrap:wrap，视口变矮时把「管理 / 演示 / 账户」
+   换到第二列顶部，表现就是右侧滚到底了左侧还没显示最底下。
+   ================================================================== */
+.fa-sidebar{flex-wrap:nowrap!important;scrollbar-width:thin!important;scrollbar-color:rgba(255,255,255,.38) transparent!important}
+.fa-sidebar::-webkit-scrollbar{width:5px!important;display:block!important}
+.fa-sidebar::-webkit-scrollbar-thumb{background:rgba(255,255,255,.38)!important;border-radius:3px!important}
+.fa-sidebar-brand{margin-bottom:12px!important}
+.fa-nav-group{margin:8px 0 3px!important}
+.fa-sidebar .fa-sidebar-btn{min-height:34px!important;margin:2px 0!important;padding:6px 10px!important}
+.fa-side-account{margin-top:12px!important;padding-top:10px!important}
+
+/* ==================================================================
+   v3.18 视觉柔化：与效果演示视频逐项对齐
+   效果图的质感来自「纸页 + 细线 + 留白 + 轻过渡」，而不是大圆角胶囊
+   和厚投影。这里压缩上方空白、把记账台拉回首屏高度，并把对话、
+   例句、输入栏、草稿卡的字号/描边/动效校准到账页风格。
+   ================================================================== */
+
+/* ① 上方空白：标题区原本 flex:1 把剩余高度全吃了，横幅下面又叠了
+   一个空 Row 和一个空 form；收掉这些占位后记账台上移约 160px。 */
+.gradio-container{max-width:1600px!important;padding:8px 12px 12px!important}
+.gradio-container main>.column{gap:8px!important}
+.fa-demo-style{display:none!important}
+.fa-content-col{gap:6px!important;padding:6px 8px 10px!important}
+.fa-content-col>.form,.fa-banner-host{display:none!important}
+.fa-view-head{flex:0 0 auto!important;align-self:flex-start!important;padding:2px 18px 0!important}
+.fa-view-head-inner{gap:0!important}
+.fa-view-head>.fa-view-head-title .fa-view-title{font-size:21px!important;line-height:1.25!important}
+.fa-view-head>.fa-view-head-title .fa-view-crumb{line-height:1.25!important}
+.fa-banner-wrap{gap:3px!important}
+#view-banner-slot .fa-banner{
+    min-height:30px!important;margin:0!important;
+    padding:3px 112px 3px 9px!important;
+    border-radius:0!important;font-size:11px!important;line-height:1.4!important;
+}
+.fa-chat-head{padding:0 14px!important;min-height:0!important;margin-bottom:0!important;gap:0!important}
+.fa-chat-head>.block{margin:0!important}
+.fa-chat-head>.fa-banner-slot{display:none!important}
+.fa-chat-head .fa-section-head{margin:0!important;padding:0 0 3px!important}
+.fa-chat-head .fa-section-desc{font-size:11.5px!important;color:var(--fa-muted)!important}
+
+/* ② 记账台回到接近效果图的首屏高度；矮屏由消息区 flex 收缩而不是留白。 */
+@media (min-width:1200px){
+    .fa-view-chat-shell .fa-chat-console{
+        height:clamp(430px,calc(100vh - 238px),860px)!important;
+    }
+    .fa-view-chat-shell .fa-chat{
+        height:auto!important;min-height:120px!important;
+        flex:1 1 auto!important;
+    }
+}
+
+/* ③ 账页质感：细边框、直角裁切、柔和米色纸面，去掉厚投影。 */
+.fa-chat-console{
+    border:1px solid var(--fa-border)!important;
+    border-radius:0!important;background:var(--fa-surface)!important;
+    box-shadow:none!important;
+}
+.fa-chat-main{padding:10px 12px!important;background:var(--fa-surface-2)!important}
+.fa-chat{
+    border:1px solid var(--fa-border)!important;
+    border-radius:0!important;
+    background:var(--fa-surface-2)!important;
+    box-shadow:none!important;
+}
+.fa-chat .message-row{margin:0 0 7px!important;animation:faPrint 220ms var(--fa-ease) both}
+.fa-chat .message .message{
+    background:var(--fa-surface)!important;
+    border:1px solid var(--fa-border)!important;
+    border-left:3px solid var(--fa-brand-300)!important;
+    border-radius:0!important;
+    box-shadow:none!important;
+    padding:8px 11px!important;
+    color:var(--fa-ink)!important;
+    font-size:12.5px!important;line-height:1.55!important;
+}
+.fa-chat .message .message *{color:var(--fa-ink)!important}
+.fa-chat .user.message .message,
+.fa-chat .message-row.user .message .message{
+    background:var(--fa-brand-700)!important;
+    border-color:var(--fa-brand-900)!important;
+    border-left-color:var(--fa-brand-300)!important;
+    color:#F3F8F4!important;
+}
+.fa-chat .user.message .message *,
+.fa-chat .message-row.user .message .message *{color:#F3F8F4!important}
+.fa-chat .message sub{font-size:10px!important;color:var(--fa-muted)!important}
+
+/* ④ 例句：效果图里是细虚线小签，不是薄荷色大胶囊。 */
+.fa-example-chips{gap:6px!important;padding:8px 0 6px!important;flex-wrap:nowrap!important}
+.fa-example-chip,
+.fa-example-chip button{
+    height:24px!important;min-height:24px!important;
+    padding:2px 8px!important;
+    border:1px dashed var(--fa-border)!important;
+    border-radius:0!important;
+    background:transparent!important;
+    color:var(--fa-ink-2)!important;
+    font-size:11.5px!important;
+    transition:border-color var(--fa-motion-fast) var(--fa-ease),
+               color var(--fa-motion-fast) var(--fa-ease),
+               background var(--fa-motion-fast) var(--fa-ease)!important;
+}
+.fa-example-chip button:hover{
+    border-style:solid!important;border-color:var(--fa-brand-500)!important;
+    background:var(--fa-brand-50)!important;color:var(--fa-brand-700)!important;
+}
+
+/* ⑤ 输入栏：压成一条细纸签，图标方角同色系。 */
+.fa-composer-wrap{margin:0!important}
+.fa-composer{
+    padding:3px 5px!important;
+    border:1px solid var(--fa-border)!important;
+    border-radius:0!important;
+    background:var(--fa-surface)!important;
+    box-shadow:none!important;
+}
+.fa-composer-input textarea,.fa-composer-input input{font-size:12.5px!important;height:30px!important;min-height:30px!important}
+.fa-icon-btn.fa-plus-btn,.fa-icon-btn.fa-voice-btn{
+    width:28px!important;min-width:28px!important;height:28px!important;
+    border:1px solid var(--fa-border)!important;border-radius:0!important;
+    background:var(--fa-surface)!important;
+}
+.fa-icon-btn.fa-send-btn{
+    width:28px!important;min-width:28px!important;height:28px!important;
+    border-radius:0!important;background:var(--fa-brand-700)!important;
+    box-shadow:none!important;
+}
+
+/* ⑥ 草稿卡与今日概览：直角细线 + 朱红确认按钮，去掉圆角和投影。 */
+.fa-confirm-col{
+    padding:10px 12px!important;
+    border-left:1px solid var(--fa-border)!important;
+    background:var(--fa-bg)!important;
+}
+.fa-draft,.fa-today{
+    border-radius:0!important;box-shadow:none!important;
+    padding:10px 12px!important;
+}
+.fa-draft-head-title{font-size:13px!important}
+.fa-badge{border-radius:0!important}
+.fa-confirm-col .fa-draft-body{margin-top:8px!important}
+.fa-confirm-col button[data-variant="primary"],
+.fa-confirm-col .fa-confirm-btn{
+    background:var(--fa-seal)!important;border-color:var(--fa-seal)!important;
+    border-radius:0!important;
+}
+.fa-confirm-col button[data-variant="stop"]{
+    background:transparent!important;color:var(--fa-seal)!important;
+    border-color:var(--fa-seal)!important;border-radius:0!important;
+}
+
+/* ⑦ 轻过渡：页面切换、消息出现、横幅落下都给一点呼吸感；
+   系统开启「减少动态效果」时统一关闭。 */
+@keyframes faPrint{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes faPageIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes faDrop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.fa-main-tabs{animation:faPageIn var(--fa-motion) var(--fa-ease) both}
+#view-banner-slot .fa-banner{animation:faDrop var(--fa-motion) var(--fa-ease) both}
+.fa-sidebar-btn,.fa-jump-btn,.fa-view-head button{
+    transition:background var(--fa-motion-fast) var(--fa-ease),
+               color var(--fa-motion-fast) var(--fa-ease),
+               border-color var(--fa-motion-fast) var(--fa-ease)!important;
+}
+/* 窄屏例句恢复换行，避免 nowrap 把小签挤出可视区；今日概览压小字号对齐效果图 */
+@media (max-width:1199px){
+    .fa-example-chips{flex-wrap:wrap!important}
+}
+.fa-today-row,.fa-today-row b{font-size:11.5px!important}
+
+@media (prefers-reduced-motion:reduce){
+    .fa-main-tabs,#view-banner-slot .fa-banner,.fa-chat .message-row{animation:none!important}
+    .fa-sidebar-btn,.fa-jump-btn,.fa-view-head button,.fa-example-chip button{transition:none!important}
+}
+
+/* ==================================================================
+   v3.19 按用户七张截图与效果演示逐项对齐
+   ================================================================== */
+
+/* ① 消息贴边：旧 .message-wrap max-width:76% 把消息区右缘锁在气泡内侧，
+   用户消息离右边缘一大截；改成满宽，并让 user / bot 各自贴左右。 */
+.fa-chat .message-wrap{max-width:100%!important;width:100%!important}
+.fa-chat .user-row{margin-left:auto!important}
+.fa-chat .bot-row{margin-right:auto!important}
+.fa-chat .message{min-width:140px!important}
+
+/* ② 对话 / 草稿卡两栏比例对齐效果图（宽屏 364px，中屏 320px）。 */
+@media (min-width:1400px){
+    .fa-view-chat-shell .fa-chat-console{
+        grid-template-columns:minmax(0,1fr) 364px!important;
+    }
+}
+@media (min-width:1200px) and (max-width:1399px){
+    .fa-view-chat-shell .fa-chat-console{
+        grid-template-columns:minmax(0,1fr) 320px!important;
+    }
+}
+.fa-confirm-col .fa-section-head{white-space:nowrap!important}
+.fa-confirm-col .fa-section-title{font-size:13px!important}
+.fa-confirm-col .fa-field input,
+.fa-confirm-col .fa-field select{height:28px!important;min-height:28px!important;font-size:11.5px!important}
+.fa-confirm-col .fa-field label{font-size:11px!important}
+.fa-confirm-col .fa-toolbar .btn{min-height:34px!important;font-size:11.5px!important}
+
+/* ③ 横幅：红/黄两档边界与底色更分明，对齐效果图的 3px 左实线。 */
+#view-banner-slot .fa-banner{
+    border:1px solid var(--fa-over)!important;
+    border-left:3px solid var(--fa-over)!important;
+    background:var(--fa-over-soft)!important;
+    color:#5C1D17!important;
+}
+#view-banner-slot .fa-banner.is-danger,
+#view-banner-slot .fa-banner.is-anomaly{
+    border-color:var(--fa-over)!important;
+    border-left-color:var(--fa-over)!important;
+    background:var(--fa-over-soft)!important;
+    color:#5C1D17!important;
+}
+#view-banner-slot .fa-banner.is-warning{
+    border-color:var(--fa-warning)!important;
+    border-left-color:var(--fa-warning)!important;
+    background:var(--fa-warning-soft)!important;
+    color:#5B3605!important;
+}
+#view-banner-slot .fa-banner *{color:inherit!important}
+
+/* ④ 统计图：三张指标卡 + 两个图表盒统一为账页细线风，去圆角厚投影。 */
+.fa-metric,
+.fa-chart-box,
+.fa-chart,
+.fa-table{
+    border-radius:0!important;
+    box-shadow:none!important;
+}
+.fa-metric{border:1px solid var(--fa-border)!important;padding:12px 14px!important}
+.fa-metric-value{font-size:30px!important}
+.fa-chart-box{border:1px solid var(--fa-border)!important;padding:12px 14px!important}
+.fa-stats-charts>.column{min-width:0!important}
+.fa-toolbar{
+    background:transparent!important;
+    border:none!important;
+    box-shadow:none!important;
+    padding:0!important;
+}
+.fa-toolbar button{
+    border-radius:0!important;
+    box-shadow:none!important;
+}
+
+/* ⑤ 明细表：直角细线框，翻页与管理条同风格。 */
+.fa-table{border:1px solid var(--fa-border)!important;background:var(--fa-surface)!important}
+.fa-manage-bar,
+.fa-flow-panel{
+    border:1px solid var(--fa-border)!important;
+    border-radius:0!important;
+    background:var(--fa-surface-2)!important;
+    box-shadow:none!important;
+    padding:8px 12px!important;
+}
+
+/* 统计页：效果图在 1000px 仍保持三张指标卡并排，网页旧断点折成两行。 */
+@media (min-width:700px) and (max-width:1200px){
+    .fa-metric-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+    .fa-metric-value{font-size:24px!important}
+}
+
+/* ==================================================================
+   v3.20 三组截图按效果图逐项对齐（统计 / 明细 / 草稿确认卡）
+   ================================================================== */
+
+/* ① 筛选工具栏：去掉 Gradio 的白色大圆角 form 卡与绿色胶囊标签，
+      改为效果图的「小字标签在输入框上方 + 控件紧凑同行」。 */
+.fa-toolbar>.form,
+.fa-toolbar>.block>.form,
+.fa-toolbar .wrap.default{
+    background:transparent!important;
+    border:0!important;
+    border-radius:0!important;
+    box-shadow:none!important;
+    padding:0!important;
+    gap:10px!important;
+}
+.fa-toolbar>.form>.block,
+.fa-toolbar>.block>.form>.block{
+    background:transparent!important;
+    padding:0!important;
+    min-width:0!important;
+}
+/* Gradio 组件标题的绿色胶囊：去掉底色与圆角，压成小字灰字 */
+.fa-toolbar .block label>span,
+.fa-toolbar .block .label-wrap>span,
+.fa-toolbar label span{
+    background:transparent!important;
+    border-radius:0!important;
+    padding:0!important;
+    margin:0 0 3px!important;
+    color:var(--fa-muted)!important;
+    font-size:11.5px!important;
+    font-weight:400!important;
+    line-height:1.4!important;
+    display:block!important;
+}
+.fa-toolbar .block label,
+.fa-toolbar .block .label-wrap{
+    background:transparent!important;
+    border:0!important;
+    padding:0 0 4px!important;
+    margin:0!important;
+    display:block!important;
+    height:auto!important;
+}
+.fa-toolbar .block{padding:0 4px 0 0!important}
+.fa-toolbar{display:flex!important;flex-wrap:wrap!important;align-items:flex-end!important;gap:10px!important;margin-bottom:12px!important}
+/* 统计页按钮：效果图是紧凑深绿实心；明细页「查询/重置/管理」同样收窄 */
+.fa-toolbar>button,
+.fa-toolbar>.row>button{
+    min-height:32px!important;
+    height:32px!important;
+    padding:0 13px!important;
+    font-size:12px!important;
+    flex:0 0 auto!important;
+    border-radius:0!important;
+    box-shadow:none!important;
+}
+.fa-toolbar>button[data-variant="primary"],
+.fa-toolbar>.row>button[data-variant="primary"]{
+    background:var(--fa-brand-700)!important;
+    border-color:var(--fa-brand-700)!important;
+    color:#fff!important;
+}
+.fa-toolbar>button[data-variant="secondary"],
+.fa-toolbar>.row>button[data-variant="secondary"]{
+    background:transparent!important;
+    color:var(--fa-brand-700)!important;
+    border:1px solid var(--fa-brand-600)!important;
+}
+/* 统计页筛选栏控件宽度交给 grid 均分，不再写死像素 */
+#stats-month-input,.fa-month-input{width:132px!important;min-width:132px!important;max-width:132px!important}
+
+/* 明细页标题：效果图是「消费明细 + 说明 + 通栏细分隔线」 */
+#viewTitle:has(*)~*{}
+.fa-content-col>.block:first-child .fa-section-head{
+    border-bottom:1px solid var(--fa-border)!important;
+    padding:0 0 8px!important;
+    margin:0 0 10px!important;
+    min-height:0!important;
+}
+
+/* ② 草稿确认卡：字段两列（金额/类别、商户/消费时间、备注/置信度），
+      虚线顶边、槽位徽标、提示块；与效果图一致。 */
+.fa-draft>.fa-draft-body{
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    column-gap:18px!important;
+    row-gap:0!important;
+}
+.fa-draft .fa-field-row{padding:4px 0!important;border-bottom:1px dashed var(--fa-border)!important}
+.fa-draft .fa-field-row:nth-last-child(-n+2){border-bottom:0!important}
+.fa-draft{background:var(--fa-surface)!important;border:1px solid var(--fa-border)!important;border-radius:0!important;box-shadow:none!important}
+.fa-draft::before{content:"";position:absolute;left:0;right:0;top:-1px;height:2px;background:repeating-linear-gradient(90deg,var(--fa-border) 0 5px,transparent 5px 10px)}
+.fa-draft-head{margin-bottom:8px!important;padding-bottom:6px!important;border-bottom:1px dashed var(--fa-border)}
+.fa-draft-head-title{font-size:13px!important}
+.fa-confirm-col .fa-tip{
+    border-left:3px solid var(--fa-brand-600)!important;
+    background:var(--fa-surface-2)!important;
+    border-radius:0!important;
+    padding:6px 9px!important;
+    margin:8px 0 0!important;
+}
+
+/* ③ 草稿表单：Gradio 双层 gr-group 被旧 .fa-draft-body{display:grid}
+      覆盖导致 height:0，这里恢复 flex 展开；内部 .form 改为两列，
+      商户 / 消费时间 / 备注通栏，按钮与效果图一致。 */
+.fa-confirm-col>.fa-draft-body.gr-group,
+.fa-confirm-col .fa-draft-body.gr-group .gr-group{
+    display:flex!important;
+    flex-direction:column!important;
+    overflow:visible!important;
+    height:auto!important;
+}
+.fa-confirm-col .fa-draft-body .styler{
+    display:flex!important;
+    flex-direction:column!important;
+    overflow:visible!important;
+    height:auto!important;
+}
+.fa-confirm-col .fa-draft-body .form{
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:8px 12px!important;
+    overflow:visible!important;
+    height:auto!important;
+}
+.fa-confirm-col .fa-draft-body .form>.block{margin:0!important}
+.fa-confirm-col .fa-draft-body .form>.block:nth-child(3),
+.fa-confirm-col .fa-draft-body .form>.block:nth-child(4),
+.fa-confirm-col .fa-draft-body .form>.block:nth-child(5){grid-column:1/-1!important}
+.fa-confirm-col .fa-draft-body .form>.row{grid-column:1/-1!important}
+/* 效果图：确认入库=朱红实心，放弃草稿=朱红描边 */
+.fa-confirm-col .fa-draft-body button[data-variant="primary"]{
+    background:var(--fa-over-fill)!important;
+    border-color:var(--fa-over-fill)!important;
+    color:#fff!important;
+    min-height:34px!important;
+}
+.fa-confirm-col .fa-draft-body button[data-variant="stop"]{
+    background:transparent!important;
+    color:var(--fa-over-fill)!important;
+    border:1px solid var(--fa-over-line)!important;
+    min-height:34px!important;
+}
+
+/* v3.20 补丁：Gradio 6 按钮用 .lg.primary / .lg.stop 类名（无 data-variant 属性） */
+.fa-toolbar .lg.primary,
+.fa-toolbar button.lg.primary{
+    background:var(--fa-brand-700)!important;
+    border-color:var(--fa-brand-700)!important;
+    color:#fff!important;
+}
+.fa-toolbar .lg.secondary,
+.fa-toolbar button.lg.secondary{
+    background:transparent!important;
+    color:var(--fa-brand-700)!important;
+    border:1px solid var(--fa-brand-600)!important;
+}
+.fa-confirm-col .fa-draft-body button.lg.primary{
+    background:var(--fa-over-fill)!important;
+    border-color:var(--fa-over-fill)!important;
+    color:#fff!important;
+}
+.fa-confirm-col .fa-draft-body button.lg.stop{
+    background:transparent!important;
+    color:var(--fa-over-fill)!important;
+    border:1px solid var(--fa-over-line)!important;
+}
+
+/* v3.20 补丁 2：Dropdown 等组件的胶囊标签在 .label 内部，统一去胶囊；
+   同时压缩统计页筛选栏控件宽度，让三个控件紧凑同一行。 */
+.fa-toolbar span.svelte-jdcl7l,
+.fa-toolbar .label span,
+.fa-toolbar .label>span{
+    background:transparent!important;
+    border-radius:0!important;
+    padding:0 0 3px!important;
+    margin:0!important;
+    color:var(--fa-muted)!important;
+    font-size:11.5px!important;
+    font-weight:400!important;
+    line-height:1.4!important;
+    display:block!important;
+    white-space:nowrap!important;
+}
+.fa-toolbar .block{min-width:0!important;flex:0 1 auto!important}
+.fa-toolbar > .form{display:flex!important;flex-wrap:nowrap!important;gap:14px!important;align-items:flex-end!important}
+.fa-toolbar > .form > .block{flex:0 0 auto!important;width:auto!important;min-width:0!important}
+.fa-toolbar > .form > .block:first-child{width:150px!important}
+.fa-toolbar > .form > .block:nth-child(2){width:190px!important}
+.fa-toolbar > .form > .block:nth-child(3){width:130px!important}
+.fa-toolbar > .form > .block:nth-child(4){width:110px!important}
+.fa-toolbar .wrap.svelte-1xfsv4t{border-radius:0!important;border:1px solid var(--fa-border)!important}
+
+/* v3.20 补丁 3：让筛选 form 不抢占剩余宽度，刷新/查询按钮紧跟控件。
+   （Gradio 给 .form 内联了 flex-grow，需 important 覆盖） */
+.fa-toolbar>.form,
+.fa-toolbar>.row>.form{flex-grow:0!important;flex:0 1 auto!important;width:auto!important}
+.fa-toolbar>.row{gap:10px!important;justify-content:flex-start!important}
+
+/* v3.20 补丁 4：草稿表单的输入标签也去胶囊，统一为效果图的小字灰字；
+   工具栏按钮按内容宽度收窄，不再被 flex-grow 拉宽。 */
+.fa-confirm-col .block label span.svelte-jdcl7l,
+.fa-confirm-col .block .label span,
+.fa-confirm-col .block label>span{
+    background:transparent!important;
+    border-radius:0!important;
+    padding:0 0 3px!important;
+    margin:0!important;
+    color:var(--fa-muted)!important;
+    font-size:11px!important;
+    font-weight:400!important;
+    line-height:1.35!important;
+    display:block!important;
+    white-space:nowrap!important;
+}
+.fa-confirm-col .block label{
+    padding:0 0 4px!important;
+    height:auto!important;
+    min-height:0!important;
+}
+.fa-toolbar>.row>button.lg,
+.fa-toolbar>button.lg{
+    flex:0 0 auto!important;
+    min-width:72px!important;
+    padding:0 14px!important;
+}
+
+/* ==================================================================
+   v3.21 白边修正：对话气泡与草稿卡改用直角细线纸卡
+   Gradio 会把 `border: 1px solid var(--x)` 展开成空的 border-*-width，
+   因此这里用字面色值 + longhand；草稿卡圆角被更高优先级的
+   `.fa-confirm-col .fa-draft { border-radius: var(--fa-radius-inner) }`
+   覆盖，这里用同优先级、后置规则压回直角。
+   ================================================================== */
+.fa-chat .message,
+.fa-chat .bot.message,
+.fa-chat .user.message{
+    border-radius:0!important;
+}
+.fa-chat .message .message,
+.fa-chat .message-row.bot .message .message{
+    border-top:1px solid #D8D0C0!important;
+    border-right:1px solid #D8D0C0!important;
+    border-bottom:1px solid #D8D0C0!important;
+    border-left:3px solid #78B8A8!important;
+    border-radius:0!important;
+    box-shadow:none!important;
+}
+.fa-chat .user.message .message,
+.fa-chat .message-row.user .message .message{
+    border-top:1px solid #123B33!important;
+    border-right:1px solid #123B33!important;
+    border-bottom:1px solid #123B33!important;
+    border-left:3px solid #78B8A8!important;
+    border-radius:0!important;
+    box-shadow:none!important;
+}
+.fa-confirm-col .fa-draft,
+.fa-confirm-col .fa-today{
+    border:1px solid #D8D0C0!important;
+    border-radius:0!important;
+    box-shadow:none!important;
+}
+
+/* ==================================================================
+   v3.22 筛选栏 / 日期选择器 / 批量管理修正
+   ================================================================== */
+
+/* Gradio 默认 `.form` 用 --border-color-primary 做底色；非工具栏里的
+   预算表单因此变成整块米色。统一还原成透明纸页。 */
+.fa-panel > .form,
+.fa-content-col > .form{
+    background:transparent!important;
+    border:0!important;
+    border-radius:0!important;
+    box-shadow:none!important;
+    padding:0!important;
+}
+
+/* 日期/月份触发器：原生 Textbox 被隐藏后，Gradio 的 input-container 会按
+   1px 原生框收缩；显式撑满父块，避免触发按钮只有 60~90px。 */
+.fa-date-picker,
+.fa-date-picker > .input-container{
+    width:100%!important;
+    box-sizing:border-box!important;
+}
+.fa-date-picker > .fa-date-trigger{
+    width:100%!important;
+    box-sizing:border-box!important;
+    height:32px!important;
+    min-height:32px!important;
+}
+#stats-month-input,
+#stats-days-input{
+    width:132px!important;
+    min-width:132px!important;
+    max-width:132px!important;
+}
+/* 预算月份块不再固定宽度居中，和其他字段一样撑满面板。 */
+#budget-month-input{
+    width:auto!important;
+    min-width:0!important;
+    margin:0!important;
+}
+.fa-month-input label{
+    width:100%!important;
+    box-sizing:border-box!important;
+}
+
+/* 历史账目筛选栏：表单不再锁死 640px，控件压窄让按钮同排。 */
+.fa-toolbar > .form{
+    min-width:0!important;
+    width:auto!important;
+    flex:1 1 auto!important;
+}
+.fa-toolbar > .form.fa-records-form{
+    gap:6px!important;
+    flex:0 1 auto!important;
+    width:auto!important;
+}
+.fa-toolbar > .form.fa-records-form > .block{
+    height:60px!important;
+    padding:0 4px 0 0!important;
+    box-sizing:border-box!important;
+}
+.fa-toolbar > .form.fa-records-form > .block:nth-child(n){
+    width:93px!important;
+    min-width:93px!important;
+}
+.fa-toolbar > .fa-records-form ~ button.lg{
+    min-width:48px!important;
+    width:48px!important;
+    padding:0 6px!important;
+}
+.fa-toolbar > .fa-records-form ~ button.lg.fa-manage-btn{
+    min-width:80px!important;
+    width:80px!important;
+    padding:0 6px!important;
+    white-space:nowrap!important;
+    overflow:visible!important;
+}
+
+/* 分页：上一页 / 页码 / 下一页同一行。 */
+.fa-page-nav{
+    flex-wrap:nowrap!important;
+    align-items:center!important;
+    gap:12px!important;
+}
+.fa-page-nav > button{
+    flex:0 0 auto!important;
+    min-width:64px!important;
+    width:64px!important;
+    padding:0 10px!important;
+}
+.fa-page-nav > .block{
+    flex:0 1 auto!important;
+    width:auto!important;
+    min-width:0!important;
+    text-align:center!important;
+}
+
+/* 批量面板：选中后直接给字段与保存按钮，不再「更正 → 保存修改」两步。 */
+.fa-flow-panel .fa-toolbar{margin-bottom:6px!important}
+.fa-flow-panel .fa-toolbar:last-of-type{margin-bottom:0!important}
+.fa-batch-form > .block{min-width:0!important;flex:1 1 0!important}
+.fa-batch-actions > button{
+    flex:0 0 auto!important;
+    min-width:80px!important;
+    padding:0 12px!important;
+}
+
+/* ==================================================================
+   v3.23 气泡 / 草稿卡去留白 + 筛选控件同宽
+   ================================================================== */
+
+/* Gradio 给 bot-row 预设 60px 右边距，气泡右侧留下一条米色空白；
+   草稿卡则被 html-container 的 12px 内边距二次缩进。两处都撑满容器。 */
+.fa-chat .message-row.bot-row{
+    margin-right:0!important;
+    max-width:100%!important;
+    width:100%!important;
+}
+.fa-chat .message-row.bot-row .message.message{
+    width:100%!important;
+    max-width:100%!important;
+}
+.fa-confirm-col .html-container{
+    padding:0!important;
+}
+.fa-confirm-col .fa-draft,
+.fa-confirm-col .fa-today{
+    width:100%!important;
+    box-sizing:border-box!important;
+}
+
+/* ==================================================================
+   统计页筛选栏：月份与天数严格同宽、同高、同基线
+   ================================================================== */
+.fa-stats-toolbar{
+    display:grid!important;
+    grid-template-columns:278px 132px!important;
+    align-items:end!important;
+    gap:14px!important;
+    width:auto!important;
+    min-width:0!important;
+    overflow:visible!important;
+    flex-wrap:nowrap!important;
+}
+/* Gradio 把两个输入包进同一个 form；让它横跨两列，内部并排，取消其自带横向滚动 */
+.fa-stats-toolbar > .form{
+    grid-column:1!important;
+    display:grid!important;
+    grid-template-columns:132px 132px!important;
+    gap:14px!important;
+    width:278px!important;
+    min-width:278px!important;
+    max-width:278px!important;
+    overflow:visible!important;
+    overflow-x:visible!important;
+    margin:0!important;
+    padding:0!important;
+}
+.fa-stats-toolbar > .form > *{
+    min-width:0!important;
+    align-self:end!important;
+    height:63px!important;
+    display:flex!important;
+    flex-direction:column!important;
+    justify-content:flex-end!important;
+}
+.fa-stats-toolbar > *{
+    min-width:0!important;
+}
+.fa-stats-toolbar > .block{
+    width:132px!important;
+    min-width:132px!important;
+    max-width:132px!important;
+    margin:0!important;
+    padding:0!important;
+}
+.fa-stats-toolbar .block label,
+.fa-stats-toolbar .block .label-wrap{
+    min-height:18px!important;
+    margin:0 0 4px!important;
+    line-height:18px!important;
+}
+.fa-stats-toolbar .wrap,
+.fa-stats-toolbar .input-container,
+.fa-stats-toolbar .fa-date-picker,
+.fa-stats-toolbar .fa-date-trigger{
+    width:100%!important;
+    height:36px!important;
+    min-height:36px!important;
+    box-sizing:border-box!important;
+}
+.fa-stats-toolbar textarea,
+.fa-stats-toolbar input{
+    height:36px!important;
+    min-height:36px!important;
+    box-sizing:border-box!important;
+}
+.fa-stats-toolbar > button{
+    min-width:88px!important;
+    height:36px!important;
+    min-height:36px!important;
+}
+@media (max-width:420px){
+    .fa-stats-toolbar{
+        grid-template-columns:minmax(0,1fr) auto!important;
+        gap:8px!important;
+    }
+    .fa-stats-toolbar > .form{
+        grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
+        width:100%!important;
+        min-width:0!important;
+        max-width:none!important;
+        gap:8px!important;
+    }
+}
+
+/* ==================================================================
+   彻底消除横向滚动：任何容器都不显示横向滚动条，统计工具栏强制换行
+   ================================================================== */
+html,
+body,
+.gradio-container,
+.fa-app-shell,
+.fa-content-col {
+    overflow-x: clip !important;
+    max-width: 100% !important;
+}
+
+.fa-toolbar,
+.fa-stats-toolbar {
+    flex-wrap: wrap !important;
+    overflow: visible !important;
+    overflow-x: visible !important;
+}
+
+.fa-stats-toolbar,
+.fa-stats-toolbar * {
+    min-width: 0 !important;
+    overflow-x: visible !important;
+}
+
+/* Chrome / Edge：隐藏所有横向滚动条轨道 */
+*::-webkit-scrollbar:horizontal {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}
+
+/* ==================================================================
+   历史账目筛选栏：四个筛选框等宽、等高、同基线，禁止横向滚动
+   ================================================================== */
+.fa-records-filter{
+    display:grid!important;
+    grid-template-columns:repeat(4,116px) repeat(3,72px)!important;
+    align-items:end!important;
+    gap:8px!important;
+    width:auto!important;
+    min-width:0!important;
+    overflow:visible!important;
+    justify-content:start!important;
+}
+/* Gradio 把四个输入包进同一个 form：占前四列，按钮依次占后三列 */
+.fa-records-filter > .form{
+    grid-column:1 / 5!important;
+    display:grid!important;
+    grid-template-columns:repeat(4,116px)!important;
+    gap:8px!important;
+    width:488px!important;
+    min-width:488px!important;
+    max-width:488px!important;
+    margin:0!important;
+    padding:0!important;
+    overflow:visible!important;
+    overflow-x:visible!important;
+}
+.fa-records-filter > button{
+    width:72px!important;
+    min-width:72px!important;
+    height:36px!important;
+    min-height:36px!important;
+    margin:0!important;
+}
+.fa-records-filter > .form > *{
+    min-width:0!important;
+    align-self:end!important;
+    height:63px!important;
+    display:flex!important;
+    flex-direction:column!important;
+    justify-content:flex-end!important;
+}
+.fa-records-filter .wrap,
+.fa-records-filter .input-container,
+.fa-records-filter .fa-date-picker,
+.fa-records-filter .fa-date-trigger,
+.fa-records-filter input,
+.fa-records-filter textarea{
+    width:100%!important;
+    min-width:0!important;
+    height:36px!important;
+    min-height:36px!important;
+    box-sizing:border-box!important;
+    overflow-x:visible!important;
+}
+@media (max-width:640px){
+    .fa-records-filter{
+        grid-template-columns:repeat(2,minmax(0,1fr))!important;
+        gap:8px!important;
+    }
+    .fa-records-filter > .form{
+        grid-column:1 / -1!important;
+        grid-template-columns:repeat(2,minmax(0,1fr))!important;
+        width:100%!important;
+        min-width:0!important;
+        max-width:none!important;
+        gap:8px!important;
+    }
+    .fa-records-filter > button{
+        width:100%!important;
+        min-width:0!important;
+    }
+}
+
+/* ==================================================================
+   对话区：例句不再裁切，聊天区与确认面板贴齐无白边
+   ================================================================== */
+.fa-chat-main{
+    padding-left:0!important;
+    padding-right:0!important;
+}
+.fa-example-chips{
+    flex-wrap:wrap!important;
+    overflow:visible!important;
+    margin:0!important;
+    padding:8px 10px 6px!important;
+}
+.fa-example-chip,
+.fa-example-chip button{
+    max-width:100%!important;
+    white-space:nowrap!important;
+}
+.fa-composer-wrap{
+    margin-left:10px!important;
+    margin-right:10px!important;
+}
+.fa-chat{
+    margin-left:10px!important;
+    margin-right:10px!important;
+}
+.fa-confirm-col{
+    padding-left:0!important;
+    padding-right:8px!important;
+}
+
+/* 聊天列与草稿确认卡贴齐：去掉列间距与列内边距，气泡略向左移 */
+.fa-chat-console{
+    gap:0!important;
+}
+.fa-chat-main,
+.fa-confirm-col{
+    margin-left:0!important;
+    margin-right:0!important;
+}
+.fa-chat{
+    margin-left:0!important;
+    margin-right:0!important;
+}
+.fa-chat .message-row.bot-row{
+    margin-left:12px!important;
+}
+
+/* 机器人气泡收窄到与参考图相当：约 85% 宽、自然高度、左移贴齐 */
+.fa-chat .message-row.bot-row .message.message{
+    width:auto!important;
+    max-width:82%!important;
+    height:auto!important;
+    min-height:0!important;
+}
+.fa-chat .message .message{
+    padding:8px 12px 6px!important;
+    line-height:1.5!important;
+    font-size:12px!important;
+}
+/* 例句彻底换行，任何 chip 都不被右边缘裁切 */
+.fa-example-chips{
+    flex-wrap:wrap!important;
+    overflow:visible!important;
+    padding:8px 0 6px!important;
+}
+.fa-example-chip,
+.fa-example-chip button{
+    flex:0 1 auto!important;
+    min-width:0!important;
+    max-width:100%!important;
+}
+/* 两列贴死，零白边 */
+.fa-chat-main{
+    padding:0!important;
+}
+.fa-confirm-col{
+    padding-left:0!important;
+    padding-right:0!important;
+}
+
+/* 时间戳收进气泡内，聊天区禁止横向滚动 */
+.fa-chat .message sub{
+    display:block!important;
+    margin-top:4px!important;
+    padding-bottom:2px!important;
+    line-height:1!important;
+    font-size:10px!important;
+    text-align:right!important;
+}
+.fa-chat .message-row.user .message .message{
+    padding-bottom:8px!important;
+}
+.fa-chat-log,
+.fa-chat,
+.fa-chat *{
+    overflow-x:clip!important;
+}
+.fa-chat .message sub{
+    overflow:visible!important;
+}
+/* 气泡左移后把行宽扣掉等量，避免聊天列被撑出横向滚动 */
+.fa-chat .message-row.bot-row{
+    width:calc(100% - 12px)!important;
+}
+.fa-chat .message-wrap{
+    width:100%!important;
+    max-width:100%!important;
+    box-sizing:border-box!important;
+}
+/* 草稿确认卡：恢复细竖向滚动条，内容超出时可滚动查看 */
+.fa-confirm-col{
+    overflow-y:auto!important;
+    overflow-x:hidden!important;
+    scrollbar-width:thin!important;
+    -ms-overflow-style:thin!important;
+}
+.fa-confirm-col::-webkit-scrollbar{
+    width:6px!important;
+    display:block!important;
+}
+.fa-confirm-col::-webkit-scrollbar-thumb{
+    background:var(--fa-border)!important;
+    border-radius:3px!important;
+}
+.fa-confirm-col .fa-draft{
+    width:100%!important;
+    margin:0!important;
+    box-sizing:border-box!important;
+}

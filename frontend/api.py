@@ -177,13 +177,18 @@ def parse_record(text: str, session_id: str) -> dict:
     return normalize_draft(data)
 
 
-def voice_transcribe(file_path: str) -> dict:
-    """POST /voice —— 上传录音，返回纯转写文本（开工对齐第④项口径）。
+def voice_status(timeout: float | None = None) -> dict:
+    """GET /voice/status —— ASR 可用性与上传限制。"""
+    return request("GET", "/voice/status", timeout=timeout) or {}
 
-    约定：multipart/form-data 字段名 file，返回 {code, data: {text}}；
-    兼容后端按 ASR 常见命名返回的 data.transcript，避免字段错位读成空串。
-    转写文本由调用方回填文本框，由用户确认后再走 /records/parse，
-    前端不直接把录音结果入库。
+
+def voice_transcribe(file_path: str) -> dict:
+    """POST /voice —— 上传录音，返回转写草稿。
+
+    约定：multipart/form-data 字段名 file。新版 /voice 直接返回完整草稿
+    （transcript / fields / confidence / missing_fields / clarify_question /
+    action / asr_engine），原样透传，不改写文案、不自行计算；
+    旧版只返回 text（或 transcript）时补空 fields，保持确认卡可渲染。
     """
     with open(file_path, "rb") as stream:
         data = request(
@@ -191,8 +196,13 @@ def voice_transcribe(file_path: str) -> dict:
             "/voice",
             files={"file": (os.path.basename(file_path), stream, "audio/*")},
         ) or {}
-    text = (data.get("text") or data.get("transcript") or "") if isinstance(data, dict) else ""
-    return {"text": str(text).strip()}
+    if not isinstance(data, dict):
+        return {}
+    if "fields" in data:
+        return data
+    legacy = dict(data)
+    legacy["fields"] = {}
+    return legacy
 
 
 def ocr_receipt(file_path: str) -> dict:
@@ -306,6 +316,29 @@ def budget_alerts(month: str, timeout: float | None = None) -> dict:
     """GET /budgets/alerts —— 各预算使用率与状态。"""
     data = request("GET", "/budgets/alerts", params={"month": month}, timeout=timeout) or {}
     return {"items": _first(data, "items", "alerts", default=[]) or []}
+
+
+def alerts_list(month: str, unread_only: bool = True, timeout: float | None = None) -> dict:
+    """GET /alerts —— 提醒列表（unread_only=true 时只返回未读）。"""
+    return (
+        request(
+            "GET",
+            "/alerts",
+            params={"month": month, "unread_only": unread_only},
+            timeout=timeout,
+        )
+        or {}
+    )
+
+
+def alert_read(alert_id: int) -> dict:
+    """POST /alerts/{id}/read —— 单条标记已读。"""
+    return request("POST", f"/alerts/{alert_id}/read") or {}
+
+
+def alert_read_all() -> dict:
+    """POST /alerts/read-all —— 全部标记已读。"""
+    return request("POST", "/alerts/read-all") or {}
 
 
 def list_categories() -> list[str]:

@@ -6,6 +6,11 @@ import gradio as gr
 
 _ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 
+# 字体三栈：本地字体、离线可用，与 style.css 的 --font-* 设计令牌一致
+FONT_SANS = "'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', -apple-system, 'Segoe UI', sans-serif"
+FONT_NUM = "'Bahnschrift', 'DIN Alternate', 'Roboto Condensed', Consolas, monospace"
+FONT_TITLE = "'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'SimSun', serif"
+
 
 def load_css() -> str:
     """读取自定义样式，供 gr.Blocks(css=...) 注入。"""
@@ -25,9 +30,6 @@ def app_theme() -> gr.themes.Base:
         secondary_hue=gr.themes.colors.slate,
         neutral_hue=gr.themes.colors.slate,
         radius_size=gr.themes.sizes.radius_lg,
-        # 只用系统字体，避免离线 / 内网评审环境加载外链字体失败
-        font=[
-            "-apple-system", "BlinkMacSystemFont", "SF Pro Text", "PingFang SC",
-            "Microsoft YaHei", "Noto Sans SC", "Segoe UI", "sans-serif",
-        ],
+        # 只用本地系统字体（PingFang SC 优先，去掉 Inter），避免离线 / 内网评审环境加载外链字体失败
+        font=FONT_SANS,
     )

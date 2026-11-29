@@ -213,6 +213,11 @@ def health() -> str:
     return "Mock 模式（未连接后端）"
 
 
+def voice_status() -> dict:
+    """模拟 GET /voice/status：演示环境无 ASR Key。"""
+    return {"available": False, "engine": "mock", "max_upload_mb": 10}
+
+
 def voice_transcribe(file_path: str = "") -> dict:
     """模拟 POST /voice：返回固定转写文本（后端 ASR 未就绪时的 UI 自测）。"""
     return {"text": "昨天打车 32 块"}
@@ -469,6 +474,37 @@ def budget_alerts(month: str) -> dict:
             }
         )
     return {"items": items}
+
+
+def alerts_list(month: str, unread_only: bool = True) -> dict:
+    """模拟 GET /alerts：两条未读提醒，文案与后端一致。"""
+    items = [
+        {
+            "id": 1,
+            "title": "餐饮已超支",
+            "message": "餐饮已支出 ¥120.00，超出预算 ¥100.00，请注意控制。",
+            "level": "danger",
+            "is_read": False,
+        },
+        {
+            "id": 2,
+            "title": "总预算已用 83%",
+            "message": "本月总预算已支出 ¥2,486.30 / ¥3,000.00，剩余 ¥513.70。",
+            "level": "warning",
+            "is_read": False,
+        },
+    ]
+    return {"items": items, "unread_count": len(items)}
+
+
+def alert_read(alert_id: int) -> dict:
+    """模拟 POST /alerts/{id}/read。"""
+    return {"ok": True}
+
+
+def alert_read_all() -> dict:
+    """模拟 POST /alerts/read-all。"""
+    return {"ok": True}
 
 
 def list_categories() -> list[str]:
