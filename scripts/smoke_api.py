@@ -2,6 +2,10 @@
 
 用法（先启动后端 8000）：
     python scripts/smoke_api.py
+
+说明：前端 UI 在 v2.2 拆分为 `cards` / `charts` / `alerts` / `chat` 后，
+本脚本原先引用的 `ui.components` 已不存在；这里改用拆分后的真实模块，
+并保留 `components` 别名，保证后续渲染函数调用点不必大改。
 """
 from __future__ import annotations
 
@@ -15,8 +19,20 @@ os.environ["MOCK_FALLBACK"] = "0"
 sys.path.insert(0, str(PROJECT_ROOT / "frontend"))
 
 import api  # noqa: E402  前端客户端（与界面共用同一套调用）
+from ui import cards, charts  # noqa: E402  拆分后的渲染层，用于校验字段是否被正确消费
 
-from ui import components  # noqa: E402  前端渲染函数，用于校验字段是否被正确消费
+
+class _Components:
+    """兼容别名：把拆分后的 cards / charts 聚合回旧的 components 命名空间。"""
+
+    format_yuan = staticmethod(cards.format_yuan)
+    format_ratio = staticmethod(cards.format_ratio)
+    budget_progress = staticmethod(cards.budget_progress)
+    pie_spec = staticmethod(charts.pie_spec)
+    trend_spec = staticmethod(charts.trend_spec)
+
+
+components = _Components()
 
 
 def show(name: str, value) -> None:
@@ -42,33 +58,35 @@ def main() -> int:
     by_category = api.stats_by_category(month=month)
     show("stats_by_category", by_category["items"][:2])
     spec = components.pie_spec(by_category["items"])
-    slices = spec["option"]["series"][0]["data"]
-    show("pie_spec_slices", len(slices))
+    show("pie_spec_slices", len(spec["option"]["series"][0]["data"]))
+    # 统计页实际用的是 Plotly 版本，这里一并确认图对象能建出来（不依赖浏览器）
+    show("plotly_pie", "ok" if charts.pie_figure(by_category["items"]) is not None else "fail")
 
     trend = api.stats_trend(7)
     trend_spec = components.trend_spec(trend["items"])
     show("stats_trend_items", len(trend["items"]))
     show("trend_spec_points", len(trend_spec["option"]["series"][0]["data"]))
+    show("plotly_trend", "ok" if charts.trend_figure(trend["items"]) is not None else "fail")
 
     save = api.save_budget(month, "娱乐", 100)
     show("save_budget", save)
     budgets = api.list_budgets(month)
     show("list_budgets", len(budgets["items"]))
-    alerts = api.budget_alerts(month)
-    show("budget_alerts", [(i["category"], i["status"], components.format_ratio(i["used_ratio"])) for i in alerts["items"]])
-    show("budget_progress_html", "ok" if components.budget_progress(alerts["items"]) else "fail")
+    budget_alerts = api.budget_alerts(month)
+    show(
+        "budget_alerts",
+        [(i["category"], i["status"], components.format_ratio(i["used_ratio"])) for i in budget_alerts["items"]],
+    )
+    show("budget_progress_html", "ok" if components.budget_progress(budget_alerts["items"]) else "fail")
 
     answer = api.query("这个月哪类花得最多？", "smoke")
     show("query", answer.get("answer_text"))
 
-    # 第二周新增：主动提醒横幅数据源 + 语音能力探测
-    alerts = api.request("GET", "/alerts", params={"month": month}) or {}
-    show("alerts", [
-        (item["level"], item["title"], item["is_read"]) for item in alerts.get("items", [])
-    ])
-    show("alerts_unread", alerts.get("unread_count"))
-    voice = api.request("GET", "/voice/status") or {}
-    show("voice_status", voice)
+    # 第二周新增：主动提醒横幅（读 notifications 表）+ 语音能力探测
+    alert_data = api.alerts_list(month, unread_only=False)
+    show("alerts", [(i["level"], i["title"], i["is_read"]) for i in alert_data.get("items", [])])
+    show("alerts_unread", alert_data.get("unread_count"))
+    show("voice_status", api.voice_status())
     return 0
 
 
