@@ -448,6 +448,55 @@ def clear_notifications(conn: sqlite3.Connection, user_id: str = DEFAULT_USER) -
     return total
 
 
+# ---------------------------------------------------------------------------
+# 会话上下文（多轮追问）—— 第二周补
+# ---------------------------------------------------------------------------
+# sessions 表第一周就建好了，但一直没有读写函数，`session_id` 只是收下再回显，
+# 「多轮追问」实际是假的：用户回一句「32 块」，后端不知道在补哪一笔。
+# 这里把「未完成的草稿槽位」按会话存起来，解析层再合并，多轮才真的成立。
+
+
+def save_session(
+    conn: sqlite3.Connection,
+    session_id: str,
+    context: dict[str, Any],
+) -> None:
+    """保存会话里待补全的草稿槽位（同 session 覆盖写）。"""
+    conn.execute(
+        """INSERT INTO sessions (session_id, context, updated_at)
+           VALUES (?, ?, datetime('now', 'localtime'))
+           ON CONFLICT(session_id) DO UPDATE SET
+             context = excluded.context,
+             updated_at = excluded.updated_at""",
+        (session_id, json.dumps(context, ensure_ascii=False)),
+    )
+    conn.commit()
+
+
+def load_session(conn: sqlite3.Connection, session_id: str) -> dict[str, Any] | None:
+    """读取会话上下文；返回的 dict 额外带 `_updated_at`，供上层判断是否过期。"""
+    row = conn.execute(
+        "SELECT context, updated_at FROM sessions WHERE session_id = ?",
+        (session_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    try:
+        context = json.loads(row["context"] or "{}")
+    except ValueError:
+        return None
+    if not isinstance(context, dict):
+        return None
+    context["_updated_at"] = row["updated_at"]
+    return context
+
+
+def clear_session(conn: sqlite3.Connection, session_id: str) -> None:
+    """清空会话上下文（草稿补齐并入库、或用户说「算了」时调用）。"""
+    conn.execute("DELETE FROM sessions WHERE session_id = ?", (session_id,))
+    conn.commit()
+
+
 def scan_and_notify(
     conn: sqlite3.Connection,
     month: str | None = None,

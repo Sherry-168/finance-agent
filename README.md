@@ -187,6 +187,7 @@ cd frontend && python app.py
 | `/records/ocr` 多笔拆单 | 已实现 | 视觉模型 / Dify 多模态 → `drafts[]`，每笔一张确认卡；识别不到金额的行自动丢弃；无 Key 时可用 `OCR_PROVIDER=mock` 离线演示（标注 `engine=mock`） |
 | CORS 跨域 | 已实现 | `CORS_ORIGINS` 可配，默认 `*` 方便评审机器直连 |
 | 三条链路共用草稿层 | 已实现 | `app/services/draft.py` 统一「解析 → 草稿 → 入库」，text / ocr / voice 结构完全一致 |
+| 多轮追问 | 已实现 | 同一 `session_id` 连续补全：「打车」→「32 块」→「昨天」拼成一笔；补全后自动清空会话，跨会话/过期自动隔离（此前 `sessions` 表建了但没人用，多轮是假的） |
 
 ### 7.2 第一周已完成
 
@@ -263,7 +264,7 @@ cd frontend && python app.py
 ### 8.7 自动化测试
 
 ```bash
-pytest tests -q            # 数据层 / 规则层 / 解析 / 接口 / CORS / 语音与 OCR 降级 / 端到端回归 / Dify 兼容（145 passed）
+pytest tests -q            # 数据层 / 规则层 / 解析 / 接口 / CORS / 语音与 OCR 降级 / 端到端回归 / Dify 兼容 / 多轮追问（155 passed）
 
 python scripts/selfcheck.py   # 不装 pytest 也能跑的核心逻辑自检（7 项）
 

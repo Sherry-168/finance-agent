@@ -51,7 +51,7 @@ async def create_voice_draft(
         # 2003 + 可读文案：前端据此引导用户切回文本框，而不是弹一个技术栈错误
         raise ApiError(ASR_ERROR, str(exc))
 
-    draft = build_draft(transcript)
+    draft = build_draft(transcript, session_id=session_id, conn=conn)
     payload: dict[str, Any] = {
         "transcript": transcript,
         "asr_engine": engine,
