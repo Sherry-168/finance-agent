@@ -164,3 +164,54 @@ def test_protocol_from_env_is_normalized(monkeypatch):
     from app.core import config
 
     assert config.ASR_PROTOCOL in ("openai", "chat", "omni")
+
+
+def test_check_asr_script_importable():
+    """自检脚本自身要能导入（防止语法/依赖坏了没人发现）。"""
+    import importlib.util
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location("check_asr_under_test", root / "scripts" / "check_asr.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert callable(module.main)
+    assert callable(module._silence_wav)
+
+
+def test_check_asr_mock_mode_exits_2(monkeypatch, capsys):
+    """当前是 mock 档时，自检脚本要明确说"这不是真实调用"并返回 2。"""
+    import importlib.util
+    from pathlib import Path
+
+    import app.adapters.asr as asr_mod
+
+    monkeypatch.setattr(asr_mod, "ASR_PROVIDER", "mock")
+
+    root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location("check_asr_under_test2", root / "scripts" / "check_asr.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    assert module.ASR_PROVIDER == "mock"
+    assert module.main([]) == 2
+    out = capsys.readouterr().out
+    assert "mock" in out and "ASR_API_KEY" in out
+
+
+def test_silence_probe_is_valid_wav():
+    """静音探活要生成合法 WAV，否则云端会以"格式错误"拒绝，掩盖协议问题。"""
+    import importlib.util
+    import wave
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location("check_asr_under_test3", root / "scripts" / "check_asr.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    data = module._silence_wav(0.2, 16000)
+    with wave.open(__import__("io").BytesIO(data), "rb") as handle:
+        assert handle.getnchannels() == 1
+        assert handle.getframerate() == 16000
+        assert handle.getsampwidth() == 2

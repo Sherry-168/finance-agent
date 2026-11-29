@@ -380,6 +380,8 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 
 - `fields` / `missing_fields` / `clarify_question` 与 §2.1 **完全同构**，前端复用同一套确认卡渲染。
 - `asr_engine`：`cloud`（云端转写）/ `agent`（李语琛的 `speech_to_text`）/ `mock`（离线演示）。
+  `cloud` 背后支持三种协议（`ASR_PROTOCOL=chat|openai|omni`）：团队选用**阿里云百炼 `qwen3-asr-flash`**（chat 协议）；
+  换智谱走 `openai`。协议选错云端返回 404，看起来像 Key 失效——用 `scripts/check_asr.py` 一条命令区分 401/404。
   `mock` 是明确的演示态，答辩时如实说明「当前未接真实 ASR」。
 - `action` 字段（前端可按需读取）：
   - 不返回 / 缺省 → 正常草稿，渲染确认卡；

@@ -53,9 +53,9 @@ ASR_PROVIDER = os.getenv("ASR_PROVIDER", "auto").strip().lower()
 ASR_API_KEY = os.getenv("ASR_API_KEY", os.getenv("LLM_API_KEY", ""))
 # 云端协议（不同厂商入口不同，选错会 404）：
 #   openai → POST /audio/transcriptions（智谱 glm-asr、OpenAI 原生）
-#   chat   → POST /chat/completions + input_audio（阿里云百炼 qwen3-asr-flash 等）
+#   chat   → POST /chat/completions + input_audio（阿里云百炼 qwen3-asr-flash）← 团队当前选用
 #   omni   → 同 chat，另加文字指令并关掉深度思考（全模态模型 qwen3.8-omni-flash）
-ASR_PROTOCOL = os.getenv("ASR_PROTOCOL", "openai").strip().lower()
+ASR_PROTOCOL = os.getenv("ASR_PROTOCOL", "chat").strip().lower()
 # input_audio.data 的形态：base64（默认，OpenAI 规范）/ data_url（部分网关要求 data: 前缀）
 ASR_AUDIO_STYLE = os.getenv("ASR_AUDIO_STYLE", "base64").strip().lower()
 # chat / omni 协议下随音频一起发的指令：只要转写，金额写阿拉伯数字
@@ -63,9 +63,9 @@ ASR_INSTRUCTION = os.getenv(
     "ASR_INSTRUCTION",
     "请把这段音频里的内容原样转写成一行中文，金额用阿拉伯数字，不要解释、不要加引号。",
 )
-# OpenAI 兼容的 /audio/transcriptions 端点（智谱 open.bigmodel.cn / 阿里云百炼 compatible-mode 均可）
-ASR_BASE_URL = os.getenv("ASR_BASE_URL", "https://open.bigmodel.cn/api/paas/v4")
-ASR_MODEL = os.getenv("ASR_MODEL", "glm-asr")
+# 默认按团队选型（阿里云百炼 compatible-mode）；换智谱改这 3 行即可
+ASR_BASE_URL = os.getenv("ASR_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1")
+ASR_MODEL = os.getenv("ASR_MODEL", "qwen3-asr-flash")
 ASR_TIMEOUT = float(os.getenv("ASR_TIMEOUT", "30"))
 ASR_LANGUAGE = os.getenv("ASR_LANGUAGE", "zh")
 ASR_MOCK_TEXT = os.getenv("ASR_MOCK_TEXT", "昨天打车 32 块")

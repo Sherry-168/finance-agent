@@ -159,10 +159,10 @@ cd frontend && python app.py
 | DIFY_BASE_URL | https://api.dify.ai/v1 | Dify API 地址（私有部署改这里） |
 | DIFY_INPUT_KEY | user_input | 工作流开始节点接收用户输入的变量名 |
 | ASR_PROVIDER | auto | `auto` 云端转写 / `agent` 调李语琛的 `speech_to_text` / `mock` 离线演示；**镜像内不含本地语音模型** |
-| ASR_PROTOCOL | openai | 协议：`openai` = `/audio/transcriptions`（智谱 glm-asr）/ `chat` = `/chat/completions` + `input_audio`（百炼 qwen3-asr-flash）/ `omni` = 同 chat 另加指令并关深度思考（qwen3.8-omni-flash）。**选错会 404** |
+| ASR_PROTOCOL | chat | 协议：`chat` = `/chat/completions` + `input_audio`（**当前选用**：百炼 qwen3-asr-flash）/ `openai` = `/audio/transcriptions`（智谱 glm-asr）/ `omni` = 同 chat 另加指令并关深度思考（qwen3.8-omni-flash）。**选错会 404** |
 | ASR_AUDIO_STYLE | base64 | `input_audio.data` 的形态：`base64`（OpenAI 规范）/ `data_url`（部分网关要 `data:audio/...` 前缀） |
 | ASR_API_KEY | 空（回退 LLM_API_KEY） | 云端语音识别密钥；留空时 `/voice` 明确返回 2003 并提示改用文本输入 |
-| ASR_BASE_URL / ASR_MODEL | https://open.bigmodel.cn/api/paas/v4 / glm-asr | OpenAI 兼容的 `/audio/transcriptions` 端点与模型 |
+| ASR_BASE_URL / ASR_MODEL | https://dashscope.aliyuncs.com/compatible-mode/v1 / qwen3-asr-flash | 团队选用百炼 compatible-mode；换智谱改 `https://open.bigmodel.cn/api/paas/v4` + `glm-asr` + `ASR_PROTOCOL=openai` |
 | ASR_MOCK_TEXT | 昨天打车 32 块 | `ASR_PROVIDER=mock` 时固定返回的演示转写文本 |
 | OCR_PROVIDER | local | `api` 走视觉模型（支持多笔）/ `dify` 走多模态工作流 / `mock` 离线演示返回固定两笔（`engine=mock`）/ `local` 不打包本地模型（返回 2002） |
 | VISION_API_KEY / VISION_BASE_URL / VISION_MODEL | 空 / 同 LLM_BASE_URL / glm-4v-flash | 视觉模型凭据；解析模型不一定能读图，所以单独一组 |
@@ -268,9 +268,11 @@ cd frontend && python app.py
 ### 8.7 自动化测试
 
 ```bash
-pytest tests -q            # 数据层 / 规则层 / 解析 / 接口 / CORS / 语音与 OCR 降级 / 端到端回归 / Dify 兼容 / 多轮追问 / 统一入口 / 查账增强（183 passed）
+pytest tests -q            # 数据层 / 规则层 / 解析 / 接口 / CORS / 语音与 OCR 降级 / 端到端回归 / Dify 兼容 / 多轮追问 / 统一入口 / 查账增强（186 passed）
 
 python scripts/selfcheck.py   # 不装 pytest 也能跑的核心逻辑自检（7 项）
+python scripts/check_asr.py    # 语音接入自检：静音探活，区分 401(Key) 与 404(协议/地址)
+python scripts/check_dify.py   # Dify 接入自检：打印真实返回与最终槽位
 
 python scripts/smoke_api.py   # 需先启动后端：按前端客户端的调用方式跑一遍全部接口，
                               # 并用前端渲染函数消费返回字段，验证前后端无字段错位
@@ -418,3 +420,4 @@ DIFY_INPUT_KEY=user_input                   # 必须等于工作流「开始节�
 | 江为 | 测试与交付：示例账单数据准备、测试用例编写、README 维护、答辩 PPT 与演示视频 |
 
 > 启动命令以本文与仓库实际文件为准；后续接口变更请先修改 `docs/api.md` 再变更代码。
+
