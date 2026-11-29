@@ -423,6 +423,20 @@ def count_unread_notifications(conn: sqlite3.Connection, user_id: str = DEFAULT_
     return int(row["n"])
 
 
+def mark_all_unread(conn: sqlite3.Connection, user_id: str = DEFAULT_USER) -> int:
+    """把已读提醒重置为未读，返回被重置的条数。
+
+    只服务于「答辩现场反复演示横幅」这一个场景：用户点过「✕」后 `is_read=1` 会一直保留
+    （这是正确行为），但要再演一次就得有个一键还原的出口，否则只能清库重灌。
+    """
+    cur = conn.execute(
+        "UPDATE notifications SET is_read = 0 WHERE user_id = ? AND is_read = 1",
+        (user_id,),
+    )
+    conn.commit()
+    return int(cur.rowcount or 0)
+
+
 def clear_notifications(conn: sqlite3.Connection, user_id: str = DEFAULT_USER) -> int:
     """清空该用户全部通知（演示数据重置用），返回删除条数。"""
     total = int(
@@ -447,8 +461,9 @@ def scan_and_notify(
     去重口径（第二周补，避免「关掉又冒出来」）
     ----------------------------------------
     提醒的业务主键是 `(type, category, month)`：
-    - 同一个月里同一类提醒只保留一行，重复扫描**原地刷新**文案与数字，
-      `is_read` 保持不变——用户点过「关闭」就不该在下次轮询时又弹回来；
+    - 同一个月里同一类提醒只保留一行：**生成时就按主键归并**（同类多笔异常只留最严重的一笔），
+      重复扫描**原地刷新**文案与数字，`is_read` 保持不变——用户点过「关闭」就不该在下次轮询时又弹回来；
+    - 历史上已被旧版本写进库的同 key 冗余行会被收敛成一行，避免「关一漏一」的孤儿行；
     - 条件已经不再成立的未读提醒（比如把超支那笔删了）会被清掉，避免挂着一堆僵尸横幅；
     - 已读历史一律保留；换月后 month 变化，新月份的提醒会重新出现并被算作未读。
     """
@@ -487,7 +502,44 @@ def scan_and_notify(
         month_of_row = parsed.get("month") if isinstance(parsed, dict) else None
         return (kind, category, month_of_row)
 
-    existing = {_key(row["type"], row["category"], row["data"]): row for row in list_notifications(conn, user_id=user_id)}
+    # 同类多笔归并：同月同类只留一条（如本月餐饮两笔异常都要报）。
+    # 归并时保留金额更大的那笔——横幅要显示最严重的一笔，而不是随机一条；
+    # 不归并会生成多行同 key 提醒：关掉一条后其余仍是未读，且 existing 只能保留
+    # 最后一行，先前那些行变成永远刷新不到的孤儿行。
+    merged: dict[tuple[str, Any, Any], dict[str, Any]] = {}
+    for item in items:
+        key = _key(item["type"], item.get("category"), item.get("data"))
+        previous = merged.get(key)
+        if previous is None:
+            merged[key] = item
+            continue
+        prev_amount = int((previous.get("data") or {}).get("amount_cents") or 0)
+        next_amount = int((item.get("data") or {}).get("amount_cents") or 0)
+        if next_amount >= prev_amount:
+            merged[key] = item
+    items = list(merged.values())
+
+    # 收敛库内历史遗留的同 key 冗余行（旧版本留下的孤儿行）：只保留 id 最大的一条，
+    # 否则用户点「关闭」只能关掉其中一条，其余会在下次轮询继续冒出来。
+    by_key: dict[tuple[str, Any, Any], list[dict[str, Any]]] = {}
+    for row in list_notifications(conn, user_id=user_id):
+        by_key.setdefault(_key(row["type"], row["category"], row["data"]), []).append(row)
+    for group in by_key.values():
+        if len(group) <= 1:
+            continue
+        newest = max(group, key=lambda r: r["id"])
+        for stale in group:
+            if stale["id"] != newest["id"]:
+                conn.execute(
+                    "DELETE FROM notifications WHERE id = ? AND user_id = ?",
+                    (stale["id"], user_id),
+                )
+    conn.commit()
+
+    existing = {
+        _key(row["type"], row["category"], row["data"]): row
+        for row in list_notifications(conn, user_id=user_id)
+    }
     keep = {_key(item["type"], item.get("category"), item.get("data")) for item in items}
 
     # 清掉「条件已消失」的未读提醒（已读历史保留）
@@ -520,10 +572,14 @@ def scan_and_notify(
     conn.commit()
 
     n = insert_notifications(conn, inserted, user_id=user_id)
+    # 计数口径：budget / anomaly / total 均为**归并后最终提醒条数**（n + m = total 自洽）；
+    # 原始检测到的异常笔数另给 detected_anomalies，便于排查「多笔被并成一条」是否符合预期。
+    budget_count = sum(1 for item in items if str(item["type"]).startswith("budget"))
     return {
-        "budget": len(budget_items),
-        "anomaly": len(anomaly_items),
+        "budget": budget_count,
+        "anomaly": len(items) - budget_count,
         "total": len(items),
         "inserted": n,
         "updated": updated,
+        "detected_anomalies": len(anomaly_items),
     }
