@@ -1,4 +1,4 @@
-# 个人记账与消费分析 AI 助手（Finance Agent）
+﻿# 个人记账与消费分析 AI 助手（Finance Agent）
 
 > 2026 GDUF AI Studio 考核项目 · 选题 A
 >
@@ -159,6 +159,8 @@ cd frontend && python app.py
 | DIFY_BASE_URL | https://api.dify.ai/v1 | Dify API 地址（私有部署改这里） |
 | DIFY_INPUT_KEY | user_input | 工作流开始节点接收用户输入的变量名 |
 | ASR_PROVIDER | auto | `auto` 云端转写 / `agent` 调李语琛的 `speech_to_text` / `mock` 离线演示；**镜像内不含本地语音模型** |
+| ASR_PROTOCOL | openai | 协议：`openai` = `/audio/transcriptions`（智谱 glm-asr）/ `chat` = `/chat/completions` + `input_audio`（百炼 qwen3-asr-flash）/ `omni` = 同 chat 另加指令并关深度思考（qwen3.8-omni-flash）。**选错会 404** |
+| ASR_AUDIO_STYLE | base64 | `input_audio.data` 的形态：`base64`（OpenAI 规范）/ `data_url`（部分网关要 `data:audio/...` 前缀） |
 | ASR_API_KEY | 空（回退 LLM_API_KEY） | 云端语音识别密钥；留空时 `/voice` 明确返回 2003 并提示改用文本输入 |
 | ASR_BASE_URL / ASR_MODEL | https://open.bigmodel.cn/api/paas/v4 / glm-asr | OpenAI 兼容的 `/audio/transcriptions` 端点与模型 |
 | ASR_MOCK_TEXT | 昨天打车 32 块 | `ASR_PROVIDER=mock` 时固定返回的演示转写文本 |
@@ -266,7 +268,7 @@ cd frontend && python app.py
 ### 8.7 自动化测试
 
 ```bash
-pytest tests -q            # 数据层 / 规则层 / 解析 / 接口 / CORS / 语音与 OCR 降级 / 端到端回归 / Dify 兼容 / 多轮追问 / 统一入口 / 查账增强（174 passed）
+pytest tests -q            # 数据层 / 规则层 / 解析 / 接口 / CORS / 语音与 OCR 降级 / 端到端回归 / Dify 兼容 / 多轮追问 / 统一入口 / 查账增强（183 passed）
 
 python scripts/selfcheck.py   # 不装 pytest 也能跑的核心逻辑自检（7 项）
 
@@ -281,10 +283,12 @@ docker compose exec backend python -m pytest tests -q   # 镜像内已包含 tes
 > ⚠️ **本节与 §8.9 的部分工具尚未提交到仓库**（截至 2026-11-29 核对）：
 > `scripts/asr_benchmark.py`、`scripts/asr_sample_helper.py`、`scripts/load_alert_fixture.py`、
 > `scripts/record_gui_demo.py`、`scripts/demo_record.py`、`scripts/replay_alert_banner.py`
-> 以及 `ASR_PROTOCOL`（openai / chat / omni 三协议）目前**只存在于测评同学的本地工作副本**，
-> 主分支上的 `ASR_PROVIDER` 只支持 `auto`（OpenAI 兼容 `/audio/transcriptions`）/ `agent` / `mock`。
+> 只存在于测评同学的本地工作副本，主分支没有这些文件。
 > 测评结论见根目录 `asr-benchmark-report.md`；下面的命令请在该副本里执行，或先让对应同学把脚本提交上来。
 > 需要「把已读提醒重置为未读」做反复演示时，主分支已提供 **`POST /alerts/replay`**（见 §8.6）。
+>
+> **ASR 三种云端协议已经在主分支实现**（`openai` / `chat` / `omni`），下面三组配置可直接用；
+> 协议选错会 404，是最容易误判成「Key 失效」的坑。
 
 **语音准确率实测**（不同麦克风 / 环境噪音）：
 

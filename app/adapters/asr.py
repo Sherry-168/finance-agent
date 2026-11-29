@@ -3,20 +3,26 @@
 硬约束（《第二周防翻车指南》第 1 条）
 ------------------------------------
 **禁止在镜像里跑本地语音模型**——那会把镜像撑到几个 GB，评审机器拉不动。
-所以这里只有三个云端 / 离线选项，没有 whisper / funasr：
+所以这里只有云端 / 离线两类选项，没有 whisper / funasr：
 
-- `auto`（默认）：配了 Key 就调 OpenAI 兼容的 `/audio/transcriptions`；没配就抛
-  `AsrError`，明确告诉前端「语音不可用，请用文本框」，绝不伪造转写结果。
-- `agent`：调用李语琛交付的 `agent.speech_to_text(audio_path)`，把 AI 同学的
-  实现接进来（这是他分工里「写一个 speech_to_text(audio_file) 函数交给后端」的落点）。
+- `auto`（默认）：配了 Key 就走云端，按 `ASR_PROTOCOL` 选协议：
+  * `openai` → POST `/audio/transcriptions`（智谱 `glm-asr`、OpenAI 原生）
+  * `chat`   → POST `/chat/completions` + `input_audio`（阿里云百炼 `qwen3-asr-flash`）
+  * `omni`   → 同 chat，另加文字指令并关掉深度思考（`qwen3.8-omni-flash` 这类全模态模型）
+  没配 Key 就抛 `AsrError`，明确告诉前端「语音不可用，请用文本框」，绝不伪造转写结果。
+- `agent`：调用李语琛交付的 `speech_to_text(audio_path)`（`app/asr.py` 或根 `agent.py`）。
 - `mock`：离线演示用，不联网直接返回 `ASR_MOCK_TEXT`，响应里 `asr_engine="mock"`
   会如实标注，答辩时不会被当成真实识别结果。
+
+协议差异为什么重要：百炼 compatible-mode **没有** `/audio/transcriptions`，
+拿智谱那套去调会 404；反过来 chat 协议在智谱上也不通。选错就是"Key 明明配了却用不了"。
 
 降级原则：任何异常都收敛成 `AsrError`，由路由转成 2003 + 可读文案，
 前端据此提示「改用文本输入」，文本记账闭环永远可用。
 """
 from __future__ import annotations
 
+import base64
 import importlib
 import os
 import tempfile
@@ -25,10 +31,13 @@ from typing import Any
 
 from app.core.config import (
     ASR_API_KEY,
+    ASR_AUDIO_STYLE,
     ASR_BASE_URL,
+    ASR_INSTRUCTION,
     ASR_LANGUAGE,
     ASR_MODEL,
     ASR_MOCK_TEXT,
+    ASR_PROTOCOL,
     ASR_PROVIDER,
     ASR_TIMEOUT,
     has_asr_key,
@@ -115,8 +124,32 @@ def _safe_suffix(filename: str | None) -> str:
     return suffix if suffix in _ALLOWED_SUFFIX else DEFAULT_SUFFIX
 
 
-def _transcribe_cloud(audio: bytes, filename: str | None) -> str:
-    """调 OpenAI 兼容的 `/audio/transcriptions`（智谱 glm-asr / 百炼 compatible-mode）。"""
+def _audio_payload(audio: bytes, filename: str | None) -> tuple[str, str]:
+    """返回 (base64 或 data URL, 容器格式)，供 chat / omni 协议使用。"""
+    suffix = _safe_suffix(filename)
+    fmt = suffix.lstrip(".")
+    encoded = base64.b64encode(audio).decode("ascii")
+    if ASR_AUDIO_STYLE == "data_url":
+        return f"data:audio/{fmt};base64,{encoded}", fmt
+    return encoded, fmt
+
+
+def _content_to_text(content: Any) -> str:
+    """把 chat/completions 的 message.content 收敛成纯文本（可能是 str 或分段数组）。"""
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts = [
+            part.get("text", "")
+            for part in content
+            if isinstance(part, dict) and part.get("type") in ("text", "output_text")
+        ]
+        return "".join(parts).strip()
+    return ""
+
+
+def _transcribe_openai(audio: bytes, filename: str | None) -> str:
+    """协议 openai：`/audio/transcriptions`（智谱 glm-asr、OpenAI 原生）。"""
     import httpx
 
     response = httpx.post(
@@ -142,6 +175,55 @@ def _transcribe_cloud(audio: bytes, filename: str | None) -> str:
         if isinstance(inner, dict) and isinstance(inner.get("text"), str):
             return inner["text"].strip()
     raise AsrError("语音识别服务返回格式无法解析")
+
+
+def _transcribe_chat(audio: bytes, filename: str | None) -> str:
+    """协议 chat / omni：`/chat/completions` + `input_audio`（阿里云百炼）。
+
+    百炼 compatible-mode **没有** `/audio/transcriptions`，音频要作为多模态消息的一部分
+    塞进 `content`，模型直接用 ASR / 全模态模型（`qwen3-asr-flash` / `qwen3.8-omni-flash`）。
+    """
+    import httpx
+
+    data, fmt = _audio_payload(audio, filename)
+    content: list[dict[str, Any]] = [
+        {"type": "input_audio", "input_audio": {"data": data, "format": fmt}}
+    ]
+    body: dict[str, Any] = {
+        "model": ASR_MODEL,
+        "temperature": 0,
+        "messages": [{"role": "user", "content": content}],
+    }
+    if ASR_PROTOCOL == "omni":
+        # 全模态模型要一句文字指令才肯老实转写；并显式关掉深度思考，避免返回推理过程
+        content.append({"type": "text", "text": ASR_INSTRUCTION})
+        body["enable_thinking"] = False
+
+    response = httpx.post(
+        f"{ASR_BASE_URL.rstrip('/')}/chat/completions",
+        headers={"Authorization": f"Bearer {ASR_API_KEY}"},
+        json=body,
+        timeout=ASR_TIMEOUT,
+        trust_env=False,
+    )
+    response.raise_for_status()
+    payload: Any = response.json()
+    try:
+        message = payload["choices"][0]["message"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise AsrError("语音识别服务返回格式无法解析") from exc
+
+    text = _content_to_text(message.get("content"))
+    if not text:
+        raise AsrError("语音识别服务返回了空文本")
+    return text
+
+
+def _transcribe_cloud(audio: bytes, filename: str | None) -> str:
+    """按 `ASR_PROTOCOL` 分派到对应协议实现（选错协议 → 404，是配置问题不是代码问题）。"""
+    if ASR_PROTOCOL in ("chat", "omni"):
+        return _transcribe_chat(audio, filename)
+    return _transcribe_openai(audio, filename)
 
 
 def _transcribe_agent(audio: bytes, filename: str | None) -> str:
