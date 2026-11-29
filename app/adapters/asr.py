@@ -52,17 +52,53 @@ def engine_name() -> str:
     return "cloud" if has_asr_key() else "none"
 
 
+# 李语琛交付的 ASR 函数可能落在两处：`app/asr.py`（他后续提交的版本）或仓库根 `agent.py`
+# （更早的版本）。按顺序找，谁有 speech_to_text 用谁，避免「他交了但后端没接上」。
+_AGENT_MODULES = ("app.asr", "agent")
+
+
+def _load_agent_module() -> tuple[Any, str]:
+    """找到带 `speech_to_text` 的模块，返回 (模块, 模块名)。
+
+    分清三种「不可用」：模块不存在 / 模块的第三方依赖没装 / 函数没交付——
+    混成一句「找不到」会把真正原因藏起来，联调时最容易被误导。
+    """
+    missing_deps: list[str] = []
+    for name in _AGENT_MODULES:
+        try:
+            module = importlib.import_module(name)
+        except ModuleNotFoundError as exc:
+            if exc.name and exc.name != name.split(".")[0]:
+                missing_deps.append(exc.name)
+            continue
+        except ImportError:
+            continue
+        if callable(getattr(module, "speech_to_text", None)):
+            return module, name
+
+    if missing_deps:
+        raise AsrError(
+            "李语琛的 ASR 模块（app/asr.py 或 agent.py 的 speech_to_text）依赖缺失："
+            f"{', '.join(sorted(set(missing_deps)))}"
+            "（在 requirements 里安装后再试；或先用 ASR_PROVIDER=mock 演示）"
+        )
+    raise AsrError(
+        "没有找到可用的 speech_to_text：app/asr.py 与 agent.py 都不含该函数，"
+        "或模块导入失败（需李语琛按约定交付：入参音频文件路径，返回识别文本）"
+    )
+
+
 def _agent_ready() -> bool:
     """`agent` 模式下，李语琛的 `speech_to_text` 是否真的可用。
 
-    只有 `agent.py` 能导入、且函数名字对得上才算就绪——否则 `/voice/status` 会告诉前端
+    只有模块能导入、且函数名字对得上才算就绪——否则 `/voice/status` 会告诉前端
     「可用」，用户录完音才在提交时收到 2003，体验很差。
     """
     try:
-        module = importlib.import_module("agent")
-    except Exception:  # noqa: BLE001 —— 依赖缺失 / 语法错误都算未就绪
+        _load_agent_module()
+    except AsrError:
         return False
-    return callable(getattr(module, "speech_to_text", None))
+    return True
 
 
 def is_available() -> bool:
@@ -109,48 +145,41 @@ def _transcribe_cloud(audio: bytes, filename: str | None) -> str:
 
 
 def _transcribe_agent(audio: bytes, filename: str | None) -> str:
-    """调用李语琛交付的 `agent.speech_to_text(audio_path)`。
+    """调用李语琛交付的 `speech_to_text(audio_path)`。
 
-    约定：函数接收一个音频**文件路径**，返回识别文本。
-    签名不一致 / 模块缺失时抛 AsrError 并带上原始异常，便于联调时快速定位。
+    约定：函数接收一个音频**文件路径**，返回识别文本（`app/asr.py` 的实现失败时会返回
+    `{"error": "..."}`，这里一并接住并转成可读的 2003 文案）。
+
+    注意：他当前版本用的是 DashScope `Transcription.async_call(file_urls=[...])`，
+    该接口要求音频可被**公网 URL** 访问；本地文件路径会被云端拒绝。真实线上演示建议用
+    `ASR_PROVIDER=auto` + `ASR_API_KEY`（云端 OpenAI 兼容转写，直接吃本地音频），
+    `agent` 模式留给「音频已托管到公网」的场景。
     """
-    try:
-        module = importlib.import_module("agent")
-    except ModuleNotFoundError as exc:
-        # 分清两种「缺东西」：缺 agent.py 本身，还是 agent.py 的第三方依赖没装。
-        # 混成一句「未找到 agent.py」会把真正原因藏起来，联调时最容易被误导。
-        if exc.name == "agent":
-            raise AsrError("仓库根目录未找到 agent.py，无法调用李语琛的 ASR 函数") from exc
-        raise AsrError(
-            f"agent.py 依赖的第三方库缺失：{exc.name}（请在 requirements 中安装后再试）"
-        ) from exc
-    except ImportError as exc:
-        raise AsrError(f"导入 agent.py 失败：{exc}") from exc
-
-    func = getattr(module, "speech_to_text", None)
-    if not callable(func):
-        raise AsrError(
-            "agent.py 里还没有 speech_to_text(audio_file) 函数（需李语琛按约定交付："
-            "入参音频文件路径，返回识别文本）"
-        )
+    module, module_name = _load_agent_module()
+    func = getattr(module, "speech_to_text")
 
     suffix = _safe_suffix(filename)
     handle, path = tempfile.mkstemp(suffix=suffix)
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(audio)
-        text = func(path)
+        result = func(path)
     except Exception as exc:  # noqa: BLE001 —— 统一收敛成 AsrError 给路由转 2003
-        raise AsrError(f"调用 agent.speech_to_text 失败：{exc}") from exc
+        raise AsrError(f"调用 {module_name}.speech_to_text 失败：{exc}") from exc
     finally:
         try:
             os.unlink(path)
         except OSError:
             pass
 
-    if not isinstance(text, str) or not text.strip():
-        raise AsrError("agent.speech_to_text 没有返回文本")
-    return text.strip()
+    # 兼容三种返回：纯文本 / {"text": ...} / {"error": ...}
+    if isinstance(result, dict):
+        if result.get("error"):
+            raise AsrError(f"语音识别失败：{result['error']}")
+        result = result.get("text") or result.get("result") or ""
+    if not isinstance(result, str) or not result.strip():
+        raise AsrError(f"{module_name}.speech_to_text 没有返回文本")
+    return result.strip()
 
 
 def speech_to_text(audio: bytes, filename: str | None = None) -> tuple[str, str]:

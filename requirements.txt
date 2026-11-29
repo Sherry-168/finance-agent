@@ -14,6 +14,11 @@ openai>=1.30,<2.0
 # 因此运行期必须装得上，否则语音「调他的 ASR 函数」这条分支会因缺依赖而不可用
 requests>=2.31,<3.0
 
+# 可选：app/asr.py（李语琛的 DashScope paraformer 实现）需要 dashscope；
+# 该实现要求音频有公网 URL，本地音频请用 ASR_PROVIDER=auto + ASR_API_KEY（OpenAI 兼容转写）。
+# 默认不装以控制镜像体积，需要 agent 分支时手动 `pip install dashscope`。
+# dashscope>=1.20,<2.0
+
 # 前端（Gradio）依赖一并声明：同一镜像承载 backend 与 frontend 两个服务
 gradio>=6.0,<7.0
 httpx>=0.27
