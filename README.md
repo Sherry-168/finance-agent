@@ -254,7 +254,8 @@ cd frontend && python app.py
 1. 在「预算」Tab 给「娱乐」设 100 元，再记一笔 90 元娱乐 → 横幅为**橙色**（`level=warning`，已用 90%）；
 2. 再记一笔 30 元娱乐（累计 120 元）→ 横幅变**红色**（`level=danger`，已超支）；
 3. 点横幅上的「×」（`POST /alerts/{id}/read`）→ 横幅消失；刷新页面**不会**再冒出来（同月同类去重）；
-4. 点「全部关闭」（`POST /alerts/read-all`）→ 一次清空。
+4. 点「全部关闭」（`POST /alerts/read-all`）→ 一次清空；
+5. 要**反复演示**弹出效果：`POST /alerts/replay` 把已读提醒还原成未读（返回 `replayed` 条数），再刷新即可。
 
 > 已修复的端到端 Bug：前端曾把 `/voice` 的 `transcript` 误读成 `text`，录音识别成功却永远回填空串；
 > 横幅曾直接读实时预算进度，点关闭后刷新会复活。现在横幅以 `/alerts` 的持久化已读状态为准，
@@ -263,7 +264,7 @@ cd frontend && python app.py
 ### 8.7 自动化测试
 
 ```bash
-pytest tests -q            # 数据层 / 规则层 / 解析 / 接口 / CORS / 语音与 OCR 降级 / 端到端回归 / ASR 评测工具（156 passed）
+pytest tests -q            # 数据层 / 规则层 / 解析 / 接口 / CORS / 语音与 OCR 降级 / 端到端回归（140 passed）
 
 python scripts/selfcheck.py   # 不装 pytest 也能跑的核心逻辑自检（7 项）
 
@@ -275,6 +276,14 @@ docker compose exec backend python -m pytest tests -q   # 镜像内已包含 tes
 
 ### 8.8 全模态与提醒专项测试
 
+> ⚠️ **本节与 §8.9 的部分工具尚未提交到仓库**（截至 2026-11-29 核对）：
+> `scripts/asr_benchmark.py`、`scripts/asr_sample_helper.py`、`scripts/load_alert_fixture.py`、
+> `scripts/record_gui_demo.py`、`scripts/demo_record.py`、`scripts/replay_alert_banner.py`
+> 以及 `ASR_PROTOCOL`（openai / chat / omni 三协议）目前**只存在于测评同学的本地工作副本**，
+> 主分支上的 `ASR_PROVIDER` 只支持 `auto`（OpenAI 兼容 `/audio/transcriptions`）/ `agent` / `mock`。
+> 测评结论见根目录 `asr-benchmark-report.md`；下面的命令请在该副本里执行，或先让对应同学把脚本提交上来。
+> 需要「把已读提醒重置为未读」做反复演示时，主分支已提供 **`POST /alerts/replay`**（见 §8.6）。
+
 **语音准确率实测**（不同麦克风 / 环境噪音）：
 
 ```bash
@@ -283,9 +292,9 @@ python scripts/asr_benchmark.py self-test            # 无麦克风自检：CER/
 python scripts/asr_sample_helper.py --input "C:/path/to/raw_recordings"
 # 2) 也可手工填 data/asr_samples/manifest.template.csv；若只有安静环境录音，可派生噪声仿真样本：
 python scripts/asr_benchmark.py derive --input data/asr_samples/manifest.template.csv
-# 3) 配好 ASR_API_KEY 并启动后端后实测；结果写入 docs/asr-benchmark-report.md
+# 3) 配好 ASR_API_KEY 并启动后端后实测；结果写入 asr-benchmark-report.md
 python scripts/asr_benchmark.py run --manifest data/asr_samples/manifest.csv --backend api \
-  --base-url http://127.0.0.1:8000/api/v1 --report docs/asr-benchmark-report.md
+  --base-url http://127.0.0.1:8000/api/v1 --report asr-benchmark-report.md
 ```
 
 云端协议按供应商三选一（`.env` 里配，容器由 compose 注入）：
@@ -359,8 +368,8 @@ python scripts/demo_record.py            # 生成 docs/demo-storyboard.mp4 + 分
 
 **横幅弹不出来时（数据已读/已保存）**：横幅读的是 `/alerts` 持久化提醒，点过「✕」后
 `is_read=1` 会一直保留，普通刷新/重扫不会复活（这是正确行为）。答辩要反复演示弹出时，
-跑 `python scripts/replay_alert_banner.py` 或点页面顶部「🔄 重播横幅」按钮，一键重置为未读；
-脚本会在库为空时自动灌入餐饮 90%/娱乐 130% 触发数据。详见 `docs/答辩演示录屏脚本.md` §2.5。
+调 `POST /alerts/replay` 一键重置为未读（返回 `replayed` 条数），再刷新页面即可重新弹出；
+前端如需按钮，可直接接这个接口。`scripts/replay_alert_banner.py` 属于本地副本工具，主分支未收录。
 
 ## 9. 团队分工（Team Division）
 

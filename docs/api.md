@@ -267,8 +267,12 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 **POST** `/demo/reset`
 
 ```json
-{ "code": 0, "message": "ok", "data": { "deleted_records": 60, "deleted_budgets": 3 } }
+{ "code": 0, "message": "ok", "data": {
+    "deleted_records": 60, "deleted_budgets": 3, "deleted_notifications": 2 } }
 ```
+
+> `deleted_notifications`：重置会连同提醒横幅一起清空。不清会留下旧「已读」记录，
+> 让重新演示时同 key 的提醒被判为"已关闭"而无法再次弹出。
 
 ## 8. 健康检查 `【已实现】`
 
@@ -296,11 +300,12 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 | `GET /budgets/alerts` | 已实现 | **算**出来的实时使用率（进度条用），状态由后端判定（0.8 预警 / 1.0 超支） |
 | `GET /categories` | 已实现 | 直接读词典文件，不受库状态影响 |
 | `POST /demo/load` | 已实现 | 幂等：已有演示数据不重复导入；同时布置 4 条演示预算 |
-| `POST /demo/reset` | 已实现 | 清空该用户流水与预算，返回删除条数 |
+| `POST /demo/reset` | 已实现 | 清空该用户流水、预算**与提醒**，返回三项删除条数 |
 | `POST /records/ocr` | 已实现 | 视觉模型 / Dify 多模态 → 多笔 `drafts[]`；未配置返回 2002 |
 | `GET /alerts` | 已实现 | **读** notifications 表（横幅数据源），拉取时事件驱动补扫 |
 | `POST /alerts/{id}/read` | 已实现 | 关闭单条横幅；重复扫描不会把它刷回未读 |
 | `POST /alerts/read-all` | 已实现 | 全部关闭 |
+| `POST /alerts/replay` | 已实现 | 演示专用：已读提醒一键还原为未读 |
 | `POST /voice` | 已实现 | 音频 → 云端 ASR → 文本 → 草稿（可选 `auto_commit`） |
 | `GET /voice/status` | 已实现 | 语音能力探测：`available` / `engine` |
 | `GET /health` | 已实现 | 前后端连通性检查 |
@@ -384,6 +389,9 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 **POST** `/alerts/{id}/read` → `{ "id": 1, "is_read": 1, "unread_count": 0 }`，id 不存在返回 `1002`。
 
 **POST** `/alerts/read-all` → `{ "updated": 1, "unread_count": 0 }`。
+
+**POST** `/alerts/replay` → `{ "replayed": 1, "unread_count": 1 }`，**演示专用**：把已读提醒重置为未读。
+正常业务里「关掉就不再弹」是正确行为，这个接口只为答辩现场反复演示提供出口，不要做成常规按钮。
 
 去重口径（重要，避免「关掉又冒出来」）：同一个月里同一 `(type, category)` 只保留一行，
 重复扫描只刷新文案与数字、**保留 `is_read`**；条件已消失的未读提醒会被清掉，
