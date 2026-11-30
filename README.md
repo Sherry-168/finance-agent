@@ -268,7 +268,7 @@ cd frontend && python app.py
 ### 8.7 自动化测试
 
 ```bash
-pytest tests -q            # 数据层 / 规则层 / 解析 / 接口 / CORS / 语音与 OCR 降级 / 端到端回归 / Dify 兼容 / 多轮追问 / 统一入口 / 查账增强（186 passed）
+pytest tests -q            # 数据层 / 规则层 / 解析 / 接口 / CORS / 语音与 OCR 降级 / 端到端回归 / Dify 兼容 / 多轮追问 / 统一入口 / 查账增强（190 passed）
 
 python scripts/selfcheck.py   # 不装 pytest 也能跑的核心逻辑自检（7 项）
 python scripts/check_asr.py    # 语音接入自检：静音探活，区分 401(Key) 与 404(协议/地址)
@@ -417,6 +417,11 @@ DIFY_INPUT_KEY=user_input                   # 必须等于工作流「开始节�
 >
 > **代码只有一份**：`app/adapters/dify.py` 是唯一传输层；`app/agent.py` 与根目录 `agent.py`
 > 只是保留 `add_expense()` 签名的兼容壳（历史上三份实现并存过，已由 `tests/test_dify_compat.py` 锁死）。
+>
+> **查账同样收口**：`agent_query.py` 只是 `query_expense()` 的兼容壳，实际走
+> `logic/query_parser`（槽位）+ `app/routers/query`（SQL 聚合 + 模板拼句）。
+> 李语琛原先那版会把金额交给第二个 Dify 工作流一起算，违反「LLM 不算数」红线，
+> 已改为本地计算；`tests/test_query_compat.py` 锁死「单一实现 + 不联网」。
 
 ## 9. 团队分工（Team Division）
 
@@ -429,6 +434,7 @@ DIFY_INPUT_KEY=user_input                   # 必须等于工作流「开始节�
 | 江为 | 测试与交付：示例账单数据准备、测试用例编写、README 维护、答辩 PPT 与演示视频 |
 
 > 启动命令以本文与仓库实际文件为准；后续接口变更请先修改 `docs/api.md` 再变更代码。
+
 
 
 
