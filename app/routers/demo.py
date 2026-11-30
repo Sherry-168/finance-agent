@@ -105,7 +105,19 @@ def load_demo(conn: Any = Depends(get_db)) -> dict[str, Any]:
 
 @router.post("/reset", summary="清空演示数据")
 def reset_demo(conn: Any = Depends(get_db)) -> dict[str, Any]:
-    """删除该用户全部流水与预算，返回删除条数（前端需二次确认）。"""
+    """删除该用户全部流水、预算与提醒，返回删除条数（前端需二次确认）。
+
+    提醒必须一起清：`notifications` 里残留的「已读」记录会让同 key 的新提醒被判为
+    「已关闭」，重新灌入演示数据并制造超支后横幅永远不再弹出——评审「清空 → 重演」
+    这条常用路径会直接翻车。
+    """
     deleted_records = dao.delete_all_records(conn, user_id=DEFAULT_USER_ID)
     deleted_budgets = dao.delete_all_budgets(conn, user_id=DEFAULT_USER_ID)
-    return ok({"deleted_records": deleted_records, "deleted_budgets": deleted_budgets})
+    deleted_notifications = dao.clear_notifications(conn, user_id=DEFAULT_USER_ID)
+    return ok(
+        {
+            "deleted_records": deleted_records,
+            "deleted_budgets": deleted_budgets,
+            "deleted_notifications": deleted_notifications,
+        }
+    )

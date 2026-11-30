@@ -1,4 +1,4 @@
-# 个人记账与消费分析 AI 助手（Finance Agent）
+﻿# 个人记账与消费分析 AI 助手（Finance Agent）
 
 > 2026 GDUF AI Studio 考核项目 · 选题 A
 >
@@ -61,7 +61,7 @@ finance-agent/
 ├── db/                     # 数据层：建表 SQL + DAO
 ├── logic/                  # 规则层：金额换算、分类词典、统计、预算、异常巡检、提醒文案（纯函数）
 ├── frontend/               # Gradio 前端（api 客户端 / ui 组件 / Tab）
-├── scripts/                # 演示数据导入、核心逻辑自检、接口冒烟
+├── scripts/                # 演示数据导入、自检、接口冒烟、ASR 评测、提醒造数、录屏分镜生成
 ├── tests/                  # pytest 用例（数据层、规则层、解析、接口、CORS、语音/OCR 降级）
 ├── docs/                   # 接口契约、数据库设计、Prompt 说明、进度与工作日志
 ├── data/                   # SQLite 文件与示例账单（容器内挂载为数据卷）
@@ -159,10 +159,12 @@ cd frontend && python app.py
 | DIFY_BASE_URL | https://api.dify.ai/v1 | Dify API 地址（私有部署改这里） |
 | DIFY_INPUT_KEY | user_input | 工作流开始节点接收用户输入的变量名 |
 | ASR_PROVIDER | auto | `auto` 云端转写 / `agent` 调李语琛的 `speech_to_text` / `mock` 离线演示；**镜像内不含本地语音模型** |
+| ASR_PROTOCOL | chat | 协议：`chat` = `/chat/completions` + `input_audio`（**当前选用**：百炼 qwen3-asr-flash）/ `openai` = `/audio/transcriptions`（智谱 glm-asr）/ `omni` = 同 chat 另加指令并关深度思考（qwen3.8-omni-flash）。**选错会 404** |
+| ASR_AUDIO_STYLE | base64 | `input_audio.data` 的形态：`base64`（OpenAI 规范）/ `data_url`（部分网关要 `data:audio/...` 前缀） |
 | ASR_API_KEY | 空（回退 LLM_API_KEY） | 云端语音识别密钥；留空时 `/voice` 明确返回 2003 并提示改用文本输入 |
-| ASR_BASE_URL / ASR_MODEL | https://open.bigmodel.cn/api/paas/v4 / glm-asr | OpenAI 兼容的 `/audio/transcriptions` 端点与模型 |
+| ASR_BASE_URL / ASR_MODEL | https://dashscope.aliyuncs.com/compatible-mode/v1 / qwen3-asr-flash | 团队选用百炼 compatible-mode；换智谱改 `https://open.bigmodel.cn/api/paas/v4` + `glm-asr` + `ASR_PROTOCOL=openai` |
 | ASR_MOCK_TEXT | 昨天打车 32 块 | `ASR_PROVIDER=mock` 时固定返回的演示转写文本 |
-| OCR_PROVIDER | local | `api` 走视觉模型（支持多笔）/ `dify` 走多模态工作流 / `local` 不打包本地模型（返回 2002） |
+| OCR_PROVIDER | local | `api` 走视觉模型（支持多笔）/ `dify` 走多模态工作流 / `mock` 离线演示返回固定两笔（`engine=mock`）/ `local` 不打包本地模型（返回 2002） |
 | VISION_API_KEY / VISION_BASE_URL / VISION_MODEL | 空 / 同 LLM_BASE_URL / glm-4v-flash | 视觉模型凭据；解析模型不一定能读图，所以单独一组 |
 | CORS_ORIGINS | * | 逗号分隔的允许来源；`*` 方便评审机器直连 8000 |
 | MAX_UPLOAD_MB | 10 | 语音与图片上传体积上限 |
@@ -184,9 +186,12 @@ cd frontend && python app.py
 | `/alerts` 主动提醒 | 已实现 | 读 `notifications` 表，`level` 决定横幅红/橙；支持单条已读、全部已读；同月同类提醒去重，关闭后不会被轮询刷回 |
 | 入库后事件驱动扫描 | 已实现 | `POST /records` 落库后自动扫预算警戒 + 异常巡检，并把 `unread_alerts` 一并返回 |
 | `/voice` 语音录入 | 已实现 | 音频 → 云端 ASR → 复用文本解析 → 草稿；`/voice/status` 供前端决定是否禁用录音按钮 |
-| `/records/ocr` 多笔拆单 | 已实现 | 视觉模型 / Dify 多模态 → `drafts[]`，每笔一张确认卡；识别不到金额的行自动丢弃 |
+| `/records/ocr` 多笔拆单 | 已实现 | 视觉模型 / Dify 多模态 → `drafts[]`，每笔一张确认卡；识别不到金额的行自动丢弃；无 Key 时可用 `OCR_PROVIDER=mock` 离线演示（标注 `engine=mock`） |
 | CORS 跨域 | 已实现 | `CORS_ORIGINS` 可配，默认 `*` 方便评审机器直连 |
 | 三条链路共用草稿层 | 已实现 | `app/services/draft.py` 统一「解析 → 草稿 → 入库」，text / ocr / voice 结构完全一致 |
+| 多轮追问 | 已实现 | 同一 `session_id` 连续补全：「打车」→「32 块」→「昨天」拼成一笔；补全后自动清空会话，跨会话/过期自动隔离（此前 `sessions` 表建了但没人用，多轮是假的） |
+| 统一对话入口 | 已实现 | `POST /agent/chat` 由后端判意图（记账 / 查账 / 设预算 / 看提醒 / 越界拒绝），前端不必再用关键词表分流；「给餐饮设 500 预算」这类话可直接写库 |
+| 查账问法增强 | 已实现 | 环比（「比上个月多花多少」）、按天排行（「哪天花得最多」）、最少（「哪类花得最少」）、Top-N（「前 3 类」），全部规则 + SQL，无需模型 Key |
 
 ### 7.2 第一周已完成
 
@@ -250,11 +255,11 @@ cd frontend && python app.py
   响应里 `asr_engine=mock` 会如实标注，不会把演示结果冒充成真实识别。
 
 **主动提醒横幅**（`GET /alerts`）：
-
 1. 在「预算」Tab 给「娱乐」设 100 元，再记一笔 90 元娱乐 → 横幅为**橙色**（`level=warning`，已用 90%）；
 2. 再记一笔 30 元娱乐（累计 120 元）→ 横幅变**红色**（`level=danger`，已超支）；
 3. 点横幅上的「×」（`POST /alerts/{id}/read`）→ 横幅消失；刷新页面**不会**再冒出来（同月同类去重）；
-4. 点「全部关闭」（`POST /alerts/read-all`）→ 一次清空。
+4. 点「全部关闭」（`POST /alerts/read-all`）→ 一次清空；
+5. 要**反复演示**弹出效果：`POST /alerts/replay` 把已读提醒还原成未读（返回 `replayed` 条数），再刷新即可。
 
 > 已修复的端到端 Bug：前端曾把 `/voice` 的 `transcript` 误读成 `text`，录音识别成功却永远回填空串；
 > 横幅曾直接读实时预算进度，点关闭后刷新会复活。现在横幅以 `/alerts` 的持久化已读状态为准，
@@ -263,9 +268,11 @@ cd frontend && python app.py
 ### 8.7 自动化测试
 
 ```bash
-pytest tests -q            # 数据层 / 规则层 / 解析 / 接口 / CORS / 语音与 OCR 降级 / 端到端回归
+pytest tests -q            # 数据层 / 规则层 / 解析 / 接口 / CORS / 语音与 OCR 降级 / 端到端回归 / Dify 兼容 / 多轮追问 / 统一入口 / 查账增强（190 passed）
 
 python scripts/selfcheck.py   # 不装 pytest 也能跑的核心逻辑自检（7 项）
+python scripts/check_asr.py    # 语音接入自检：静音探活，区分 401(Key) 与 404(协议/地址)
+python scripts/check_dify.py   # Dify 接入自检：打印真实返回与最终槽位
 
 python scripts/smoke_api.py   # 需先启动后端：按前端客户端的调用方式跑一遍全部接口，
                               # 并用前端渲染函数消费返回字段，验证前后端无字段错位
@@ -273,17 +280,39 @@ python scripts/smoke_api.py   # 需先启动后端：按前端客户端的调用
 docker compose exec backend python -m pytest tests -q   # 镜像内已包含 tests/，容器内同样可自检
 ```
 
-### 8.8 全模态与提醒专项测试（交付物）
+### 8.8 全模态与提醒专项测试
 
-本节汇总测试与文档交付的三份正式产物，均可直接查阅：
+**三份正式交付物**（都在仓库里，可直接查阅）：
 
 | 交付物 | 文件 | 内容 |
 |---|---|---|
 | 端到端测试与专项报告 | `端到端测试与全模态提醒专项报告.md` | 文本/语音/OCR/提醒四条链路 HTTP 实测、发现并修复的 3 个 Bug、回归用例与复现命令 |
-| 语音准确率报告 | `docs/asr-benchmark-report.md` | 6 条真实样本（笔记本麦克风 × 安静/风扇噪音）字符准确率 100%（CER=0） |
-| 横幅验证快照 | `docs/alert-banner-sample.html` | 爆表数据触发的橙/红两条真实横幅 HTML |
+| 语音准确率报告 | `asr-benchmark-report.md` | 6 条样本（笔记本麦克风 × 安静/风扇噪音）字符准确率 100%（CER=0） |
+| 横幅验证快照 | `alert-banner-sample.html` | 爆表数据触发的橙/红两条真实横幅 HTML |
 
-**语音准确率实测**：结果见 `docs/asr-benchmark-report.md`。金额数字按记账口径规范化为阿拉伯数字。
+> ⚠️ **以下工具尚未提交到仓库**（截至 2026-11-30 核对）：
+> `scripts/asr_benchmark.py`、`scripts/asr_sample_helper.py`、`scripts/load_alert_fixture.py`、
+> `scripts/record_gui_demo.py`、`scripts/demo_record.py`、`scripts/replay_alert_banner.py`，
+> 以及它们依赖的 `data/alert_fixture.json`、`data/asr_samples/` 和录屏产物。
+> 这些只存在于测评同学的本地副本，下面的命令请在该副本里执行，或让对应同学提交上来。
+> 需要「把已读提醒重置为未读」做反复演示时，主分支已提供 **`POST /alerts/replay`**（见 §8.6）；
+> 前端「🔄 重播横幅」按钮**尚未实现**，目前用接口调用。
+>
+> **ASR 三种云端协议已经在主分支实现**（`chat` / `openai` / `omni`），下面三组配置可直接用；
+> 协议选错会 404，是最容易误判成「Key 失效」的坑。配好后跑 `python scripts/check_asr.py` 一条命令验证。
+
+**语音准确率实测**（不同麦克风 / 环境噪音）：
+
+```bash
+python scripts/asr_benchmark.py self-test            # 无麦克风自检：CER/分组/报告链路
+# 1) 把原始录音按 <设备>__<噪声>__<phrase01|02|03>.m4a 命名，一键转 WAV 并生成 manifest：
+python scripts/asr_sample_helper.py --input "C:/path/to/raw_recordings"
+# 2) 也可手工填 data/asr_samples/manifest.template.csv；若只有安静环境录音，可派生噪声仿真样本：
+python scripts/asr_benchmark.py derive --input data/asr_samples/manifest.template.csv
+# 3) 配好 ASR_API_KEY 并启动后端后实测；结果写入 asr-benchmark-report.md
+python scripts/asr_benchmark.py run --manifest data/asr_samples/manifest.csv --backend api \
+  --base-url http://127.0.0.1:8000/api/v1 --report asr-benchmark-report.md
+```
 
 云端协议按供应商三选一（`.env` 里配，容器由 compose 注入）：
 
@@ -316,18 +345,83 @@ ASR_PROTOCOL=omni
 `chat` 协议下 ITN 默认开启，把「三十二」规范化成「32」；`omni` 协议下由文字指令达到同样效果。
 
 报告按「设备 × 噪声条件」给出字符准确率 `1 - CER`、完全匹配率与失败数。
+若样本含 `engine=mock`，报告标题与开头会自动标注「不可作为真实准确率交付」，防止误交。
+`derive` 只做增益/噪声仿真，不能替代真实麦克风录音；`mock` 引擎的数字只用于验证工具链，
+答辩时请如实说明。输入需为 16-bit 单声道 WAV（`ffmpeg -i in.webm -ac 1 -ar 16000 -c:a pcm_s16le out.wav`）。
 
-**预算爆表数据 + 横幅验证**：`docs/alert-banner-sample.html` 是从真实接口链路抓取的横幅快照。
-数据口径：餐饮 90/100（橙色 warning）、娱乐 130/100（红色 over）、交通 500/总预算 2000（正常），
-`/alerts` 同时返回橙、红两条提醒。原始数据配方见 `data/alert_fixture.json`。
+**预算爆表数据 + 横幅验证**：
 
-### 8.9 答辩演示
+```bash
+python scripts/load_alert_fixture.py                  # 临时库跑通，绝不碰 data/finance.db
+# 或灌入正在运行的后端用于现场演示：
+python scripts/load_alert_fixture.py --mode api --base-url http://127.0.0.1:8000/api/v1
+```
 
-答辩录屏与演示脚本由答辩人自行准备，不随仓库分发。
+数据文件 `data/alert_fixture.json` 会同时制造：餐饮 90/100（橙色 warning）、
+娱乐 130/100（红色 over）、交通 500/总预算 2000（正常）。脚本会断言 `/alerts` 同时返回
+橙、红两条提醒；仓库根目录的 `alert-banner-sample.html` 就是从这条链路抓下来的横幅快照。
+
+### 8.9 答辩演示录屏物料
+
+**真实界面录屏**（推荐用作答辩主视频）：
+
+```bash
+# 前置：docker compose up -d --build，浏览器打开 http://localhost:7860 并置于前台
+python scripts/record_gui_demo.py --out demo-recording.mp4 --seconds 50
+```
+
+脚本用 mss 抓屏 + ffmpeg 编码，按「片头横幅 → 对话追问 → 草稿生成 → 统计图表」四幕
+自动点击真实 Gradio 界面，产出 `demo-recording.mp4`（约 68 秒、1280×720）。
+依赖 `mss / pyautogui / opencv-python / imageio-ffmpeg`。
+
+**分镜预演动画**（备用/先讲故事线）：
+
+```bash
+python scripts/demo_record.py            # 生成 demo-storyboard.mp4 + 分镜说明（脚本未入库）
+```
+
+动画底层数据全部来自真实接口链路，但不是 Gradio 界面录屏；
+真实录屏步骤、旁白文案与镜头时长见 `docs/答辩演示录屏脚本.md`。
 
 **横幅弹不出来时（数据已读/已保存）**：横幅读的是 `/alerts` 持久化提醒，点过「✕」后
 `is_read=1` 会一直保留，普通刷新/重扫不会复活（这是正确行为）。答辩要反复演示弹出时，
-点页面顶部「🔄 重播横幅」按钮，一键重置为未读并重新渲染。
+调 `POST /alerts/replay` 一键重置为未读（返回 `replayed` 条数），再刷新页面即可重新弹出；
+前端如需按钮，可直接接这个接口。`scripts/replay_alert_banner.py` 属于本地副本工具，主分支未收录。
+
+### 8.10 Dify 接入自检
+
+`LLM_PROVIDER=dify` 这条分支过去只有单元测试里的假响应，**从没对真工作流发过请求**，
+答辩时很难自证。用一条命令给出可复现的判定：
+
+```bash
+python scripts/check_dify.py                 # 退出码 0=调通 1=调通但解析不出 2=未配置
+python scripts/check_dify.py "瑞幸咖啡25块"
+```
+
+配置三行（写进 `.env`，容器由 compose 注入）：
+
+```ini
+LLM_PROVIDER=dify
+DIFY_API_KEY=app-xxxxxxxx                  # Dify 应用 →「API 访问」→ 创建密钥
+DIFY_INPUT_KEY=user_input                   # 必须等于工作流「开始节点」的输入变量名
+```
+
+排错要点（脚本失败时它会直接提示）：
+
+* 应用类型必须是 **工作流 Workflow**；Chatflow 走的是 `/chat-messages`，调 `/workflows/run` 会 404；
+* Key 过期 / 地址错（私有部署改 `DIFY_BASE_URL`）/ 代理拦截；
+* 工作流输出必须是 JSON 对象或数组，字段名为 `amount / category / merchant / occurred_at / note`。
+
+> **降级兜底（现场不会挂）**：选了 `dify` 却没配 Key，后端会自动回退 `openai`（再退回规则解析），
+> `check_dify.py` 会打印「生效解析后端」来揭示这一点——别只看 `LLM_PROVIDER` 就以为在用 Dify。
+>
+> **代码只有一份**：`app/adapters/dify.py` 是唯一传输层；`app/agent.py` 与根目录 `agent.py`
+> 只是保留 `add_expense()` 签名的兼容壳（历史上三份实现并存过，已由 `tests/test_dify_compat.py` 锁死）。
+>
+> **查账同样收口**：`agent_query.py` 只是 `query_expense()` 的兼容壳，实际走
+> `logic/query_parser`（槽位）+ `app/routers/query`（SQL 聚合 + 模板拼句）。
+> 李语琛原先那版会把金额交给第二个 Dify 工作流一起算，违反「LLM 不算数」红线，
+> 已改为本地计算；`tests/test_query_compat.py` 锁死「单一实现 + 不联网」。
 
 ## 9. 团队分工（Team Division）
 
@@ -340,3 +434,7 @@ ASR_PROTOCOL=omni
 | 江为 | 测试与交付：示例账单数据准备、测试用例编写、README 维护、答辩 PPT 与演示视频 |
 
 > 启动命令以本文与仓库实际文件为准；后续接口变更请先修改 `docs/api.md` 再变更代码。
+
+
+
+

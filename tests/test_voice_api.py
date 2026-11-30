@@ -133,9 +133,36 @@ def test_agent_mode_unavailable_until_function_delivered(api, monkeypatch):
 
     body = _upload(api).json()
     assert body["code"] == 2003
-    # 具体原因可能是「函数没交付」或「agent.py 的依赖没装」，两者都指向 agent.py，
-    # 关键是别再糊成一句「语音不可用」——联调时要一眼看出卡在哪。
-    assert "agent.py" in body["message"]
+    # 具体原因可能是「模块不存在」「依赖没装（dashscope）」「函数没交付」，
+    # 关键是别糊成一句「语音不可用」——联调时要一眼看出卡在哪。
+    assert any(k in body["message"] for k in ("speech_to_text", "agent.py", "dashscope"))
+
+
+def test_agent_mode_reads_his_dict_returns(api, monkeypatch):
+    """李语琛的实现会返回 {"error": ...} / {"text": ...}，两种都要接住。"""
+    import types
+
+    import app.adapters.asr as asr
+
+    monkeypatch.setattr(asr, "ASR_PROVIDER", "agent")
+
+    def _module_returning(payload):
+        module = types.SimpleNamespace(speech_to_text=lambda path: payload)
+        return lambda: (module, "app.asr")
+
+    # 成功：dict 里带 text
+    monkeypatch.setattr(asr, "_agent_ready", lambda: True)
+    monkeypatch.setattr(asr, "_load_agent_module", _module_returning({"text": "昨天打车 32 块"}))
+    body = _upload(api, data=b"RIFF").json()
+    assert body["code"] == 0
+    assert body["data"]["transcript"] == "昨天打车 32 块"
+    assert body["data"]["asr_engine"] == "agent"
+
+    # 失败：dict 里带 error → 2003，且把原始错误带给前端
+    monkeypatch.setattr(asr, "_load_agent_module", _module_returning({"error": "文件 URL 不可访问"}))
+    body = _upload(api, data=b"RIFF").json()
+    assert body["code"] == 2003
+    assert "文件 URL 不可访问" in body["message"]
 
 
 def test_agent_mode_calls_delivered_function(api, monkeypatch):

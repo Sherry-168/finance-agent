@@ -94,9 +94,13 @@ def _exclusive_end(end: str | None) -> str | None:
 
 
 @router.post("/parse", summary="自然语言解析为草稿（不入库）")
-def parse_record(payload: ParseRequest) -> dict[str, Any]:
-    """把一句话解析成草稿，绝不入库；槽位不全时以 clarify_question 反问。"""
-    return ok(build_draft(payload.text))
+def parse_record(payload: ParseRequest, conn: Any = Depends(get_db)) -> dict[str, Any]:
+    """把一句话解析成草稿，绝不入库；槽位不全时以 clarify_question 反问。
+
+    带同一个 `session_id` 连续提问即是多轮补全：第二句「昨天」会被并到上一笔账上，
+    而不是被当成新的一句话（详见 app/services/draft.py 顶部说明）。
+    """
+    return ok(build_draft(payload.text, session_id=payload.session_id, conn=conn))
 
 
 # ---------------------------------------------------------------- 入库

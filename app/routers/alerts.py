@@ -133,3 +133,19 @@ def read_all_alerts(conn: Any = Depends(get_db)) -> dict[str, Any]:
     for row in rows:
         dao.mark_notification_read(conn, row["id"], user_id=DEFAULT_USER_ID)
     return ok({"updated": len(rows), "unread_count": 0})
+
+
+@router.post("/replay", summary="演示用：把已读提醒重置为未读")
+def replay_alerts(conn: Any = Depends(get_db)) -> dict[str, Any]:
+    """答辩反复演示用：点过「✕」的提醒一键还原成未读。
+
+    正常业务里「关掉就不再弹」是正确行为，所以这不是通用能力，只为现场演示提供出口，
+    免得每次都要清库重灌数据。
+    """
+    replayed = dao.mark_all_unread(conn, user_id=DEFAULT_USER_ID)
+    return ok(
+        {
+            "replayed": replayed,
+            "unread_count": dao.count_unread_notifications(conn, user_id=DEFAULT_USER_ID),
+        }
+    )

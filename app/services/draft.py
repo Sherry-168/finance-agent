@@ -6,9 +6,18 @@
 「槽位齐不齐？不齐该反问哪句？缺失字段是什么？确认卡怎么渲染？」
 把这段契约拼装收在一处，路由只负责取输入与落库，避免三份实现慢慢跑偏。
 
-结构对齐 docs/api.md §2.1（`draft_id` / `fields` / `confidence` / `missing_fields`
-/ `clarify_question`），并保证**解析不入库**——入库只在用户确认（或语音演示显式
-`auto_commit`）时发生。
+多轮追问（第二周补，agent 与"表单"的分界线）
+--------------------------------------------
+`session_id` 之前只是收下再回显，`sessions` 表也没有任何读写——所谓"多轮"其实是假的：
+用户回一句「32 块」，后端只看这一句，不知道在补哪一笔。现在：
+
+1. 草稿槽位不全时，把已抽到的槽位按 `session_id` 存进 `sessions`；
+2. 同一会话的下一句输入先按「补充」处理（**不做非记账拒绝**），与上一轮合并；
+3. 补齐后清空会话，避免串到下一笔；
+4. 超过 `SESSION_TTL_MINUTES` 的残留上下文自动丢弃；
+5. 用户说「算了 / 取消」直接清空。
+
+结构仍对齐 docs/api.md §2.1，前端不需要改（它本来就在传同一个 `session_id`）。
 """
 from __future__ import annotations
 
@@ -31,6 +40,14 @@ _CLARIFY = {
 }
 
 REJECT_MESSAGE = "我只能帮你记一笔支出哦～比如「昨天打车 32 块」，换个说法试试？"
+
+# 未完成草稿在会话里的存活时间：隔太久再回一句，多半是新的一笔，不要瞎拼
+SESSION_TTL_MINUTES = 60
+
+# 用户中途放弃这笔账的口语表达（命中即清空上下文）
+_CANCEL_WORDS = ("算了", "不记了", "取消", "不用记", "先不记", "不记这笔")
+
+CANCEL_MESSAGE = "好的，这笔先不记了～想记的时候再跟我说一句就行。"
 
 
 def next_draft_id() -> str:
@@ -66,24 +83,94 @@ def build_draft_from_fields(
     }
 
 
-def build_draft(text: str) -> dict[str, Any]:
-    """把一句话解析成草稿（**不入库**）。
+def _pending_fields(conn: Any, session_id: str | None) -> dict[str, Any] | None:
+    """取该会话未完成的草稿槽位；过期或结构异常一律当作没有。"""
+    if conn is None or not session_id:
+        return None
+    context = dao.load_session(conn, session_id)
+    if not context:
+        return None
+
+    updated_at = context.get("_updated_at")
+    if updated_at:
+        try:
+            stamp = dt.datetime.strptime(str(updated_at), "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            stamp = None
+        if stamp is not None and dt.datetime.now() - stamp > dt.timedelta(minutes=SESSION_TTL_MINUTES):
+            dao.clear_session(conn, session_id)
+            return None
+
+    fields = {key: context.get(key) for key in empty_fields()}
+    return fields if missing_fields(fields) else None
+
+
+def _remember(conn: Any, session_id: str | None, fields: dict[str, Any]) -> None:
+    """记下未完成的草稿，供下一轮补充。"""
+    if conn is None or not session_id:
+        return
+    dao.save_session(conn, session_id, {key: fields.get(key) for key in empty_fields()})
+
+
+def _forget(conn: Any, session_id: str | None) -> None:
+    if conn is not None and session_id:
+        dao.clear_session(conn, session_id)
+
+
+def build_draft(
+    text: str,
+    *,
+    session_id: str | None = None,
+    conn: Any = None,
+) -> dict[str, Any]:
+    """把一句话解析成草稿（**不入库**），并按会话完成多轮补全。
 
     非记账输入（灌水 / 写诗 / 套现网贷等越界请求）不会生成空白确认卡，
     而是返回 `action=reject` 与一句引导文案，由前端直接渲染成 AI 气泡。
+    但如果这个会话里还有一笔"问到一半"的账，本次输入按补充处理——
+    否则用户只回「昨天」两个字就会被判成灌水，多轮根本走不下去。
     """
-    fields = parse_text(text)
+    content = (text or "").strip()
+
+    if any(word in content for word in _CANCEL_WORDS):
+        _forget(conn, session_id)
+        data = build_draft_from_fields(empty_fields(), confidence=0.0)
+        data.update({"missing_fields": [], "clarify_question": CANCEL_MESSAGE, "action": "reject"})
+        return data
+
+    pending = _pending_fields(conn, session_id)
+    fields = parse_text(content)
+
+    if pending is not None:
+        # 有未完成的账：新说到的字段覆盖旧值，没说的沿用上一轮（「不对，是 35 块」也走这里）
+        merged = dict(pending)
+        for key in empty_fields():
+            value = fields.get(key)
+            if not value:
+                continue
+            # 「其他」是分类的兜底值，不代表用户真说了类别：
+            # 上一轮已确定「交通」时，不能因为这句「32 块」被分类器兜底成「其他」就覆盖掉。
+            if key == "category" and value == "其他" and pending.get("category"):
+                continue
+            merged[key] = value
+        data = build_draft_from_fields(merged, confidence=0.78)
+        if data["missing_fields"]:
+            data["action"] = "clarify"
+            _remember(conn, session_id, merged)
+        else:
+            _forget(conn, session_id)
+        return data
+
     if fields.get("_rejected"):
         data = build_draft_from_fields(empty_fields(), confidence=0.0)
-        data.update(
-            {
-                "missing_fields": [],
-                "clarify_question": REJECT_MESSAGE,
-                "action": "reject",
-            }
-        )
+        data.update({"missing_fields": [], "clarify_question": REJECT_MESSAGE, "action": "reject"})
         return data
-    return build_draft_from_fields(fields)
+
+    data = build_draft_from_fields(fields)
+    if data["missing_fields"]:
+        data["action"] = "clarify"
+        _remember(conn, session_id, data["fields"])
+    return data
 
 
 def commit_draft(

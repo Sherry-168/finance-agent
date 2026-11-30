@@ -7,12 +7,14 @@
    重新灌入演示数据后同 key 提醒永不弹出，评审「重置重演」会翻车。
 3. scan_and_notify 插入新提醒时未按业务 key 去重 → 同类多笔异常消费生成多条
    横幅 / 孤儿行，用户点「关闭」后下次轮询又冒出来。
+
+注：本文件原放在仓库根目录（`test_regression_e2e.py`），`pytest tests` 收不到它，
+且 ROOT 会被算成仓库的父目录导致冒烟脚本路径错误。归位到 `tests/` 后
+`Path(__file__).parent.parent` 正好是仓库根，三处用例才能真正跑起来。
 """
 from __future__ import annotations
 
 import datetime as dt
-import subprocess
-import sys
 from pathlib import Path
 
 from db import dao
@@ -38,11 +40,31 @@ def _add(api, amount: float, category: str):
 def test_smoke_script_imports_ok():
     """Bug1：冒烟脚本的 UI 模块引用必须与 v2.2 拆分后的 cards/charts 一致。"""
     # 只验证 import 阶段能过（不需要后端在线）；脚本 main 会在连接失败时抛错，
-    # 这里用 py_compile + 显式 import 检查替代，避免依赖外部服务。
+    # 这里用源码静态检查替代，避免依赖外部服务。
     script = ROOT / "scripts" / "smoke_api.py"
     source = script.read_text(encoding="utf-8")
     assert "from ui import components" not in source, "仍引用已删除的 ui.components 模块"
     assert "from ui import cards" in source or "import ui.cards" in source
+
+
+def test_smoke_script_actually_imports():
+    """Bug1（加强）：不仅看源码，真的把脚本当模块导入一次。"""
+    import importlib.util
+    import sys
+
+    frontend_dir = str(ROOT / "frontend")
+    added = frontend_dir not in sys.path
+    if added:
+        sys.path.insert(0, frontend_dir)
+    try:
+        spec = importlib.util.spec_from_file_location("smoke_api_under_test", ROOT / "scripts" / "smoke_api.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)  # 只执行模块级代码，不跑 main()
+        assert callable(module.main)
+        assert callable(module.components.format_yuan)
+    finally:
+        if added:
+            sys.path.remove(frontend_dir)
 
 
 def test_demo_reset_clears_notifications(api, conn):

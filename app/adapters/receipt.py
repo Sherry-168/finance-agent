@@ -32,6 +32,26 @@ from app.core.config import (
 # 识别不出的统一文案（前端会直接展示给用户）
 _NO_RESULT = "没识别出金额，请换一张更清晰的小票，或改用文本输入"
 
+# 离线演示用的固定样例：答辩现场没有视觉 Key 时也能把「多笔拆单 → 勾选 → 入库」走完。
+# 刻意用一眼能认出的商户名，响应里还会带 `ocr_engine="mock"`，不会被当成真实识别结果。
+_MOCK_ITEMS: list[dict[str, Any]] = [
+    {
+        "amount": 25.5,
+        "category": "餐饮",
+        "merchant": "MOCK_OCR 样例·瑞幸咖啡",
+        "occurred_at": "2026-11-28 14:30",
+        "note": "拿铁 ×2（离线演示数据）",
+    },
+    {
+        "amount": 8.0,
+        "category": "交通",
+        "merchant": "MOCK_OCR 样例·地铁",
+        "occurred_at": "2026-11-28 08:12",
+        "note": None,
+    },
+]
+_MOCK_RAW_TEXT = "MOCK_OCR：离线演示用小票文本，不代表真实识别结果"
+
 _PROMPT = (
     "你是小票识别器。请识别图片里的每一笔消费，只输出一个 JSON 对象，不要解释。\n"
     '格式：{"raw_text": "图片中识别到的文字", "items": [{"amount": 数字, "category": '
@@ -47,7 +67,9 @@ class ReceiptError(RuntimeError):
 
 
 def engine_name() -> str:
-    """当前生效的识别引擎，回显给前端做「真实 / 不可用」提示。"""
+    """当前生效的识别引擎，回显给前端做「真实 / 演示 / 不可用」提示。"""
+    if OCR_PROVIDER == "mock":
+        return "mock"
     if OCR_PROVIDER == "dify":
         return "dify" if dify.is_configured() else "none"
     if OCR_PROVIDER == "api":
@@ -140,8 +162,13 @@ def recognize(image: bytes, content_type: str | None = None) -> tuple[str, list[
     if engine == "none":
         raise ReceiptError(
             "小票识别未启用（需设置 OCR_PROVIDER=api 与 VISION_API_KEY，"
-            "或 OCR_PROVIDER=dify 与 DIFY_API_KEY）；可先用文本输入记账"
+            "或 OCR_PROVIDER=dify 与 DIFY_API_KEY；离线演示可设 OCR_PROVIDER=mock）；"
+            "可先用文本输入记账"
         )
+
+    # 离线演示：不联网、不调模型，直接回固定样例，响应里 engine=mock 会如实标注
+    if engine == "mock":
+        return _MOCK_RAW_TEXT, [dict(item) for item in _MOCK_ITEMS]
 
     try:
         raw_text, items = (

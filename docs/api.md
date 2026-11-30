@@ -74,6 +74,26 @@
 - `confidence` 为 0~1 浮点数，前端展示为百分比。
 - `draft_id` 用于确认入库时回溯草稿。
 
+**多轮追问（v1.2 起真正生效）**
+
+同一个 `session_id` 连续说话就是多轮补全，后端会把未完成的槽位存进 `sessions` 表：
+
+```text
+用户：打车                     → 缺 amount/occurred_at，反问金额
+用户：32 块                    → 金额并上去，类别沿用「交通」，反问日期
+用户：昨天                     → 日期补齐，直接出确认卡
+```
+
+约定：
+
+- 会话里有未完成的账时，**纯补充的一句不会被判成"非记账输入"**（否则「昨天」这种两字回复会被拒）；
+- 新说到的字段覆盖旧值（支持「不对，是 35 块」这种更正），没说的沿用上一轮；
+- 分类器兜底出来的「其他」不会覆盖上一轮已确定的类别；
+- 补齐后会话立即清空，下一句不会被拼进已入库的那笔；
+- 上下文超过 `SESSION_TTL_MINUTES`（默认 60 分钟）自动丢弃；
+- 用户说「算了 / 取消 / 不记了」清空上下文并回一句引导；
+- 不带 `session_id` 的调用方行为不变（单句解析，不留上下文）。
+
 ### 2.2 确认入库 `【已实现】`
 
 **POST** `/records`
@@ -115,8 +135,10 @@
 
 - 长截图 / 多商品小票返回多条 `drafts`，每笔一张确认卡，用户可勾选部分逐条调 `POST /records`。
 - 识别不到金额的行（合计 / 优惠 / 找零）会被丢弃，不会生成空确认卡。
-- `ocr_engine`：`vision_api`（视觉模型）/ `dify`（Dify 多模态工作流）。
+- `ocr_engine`：`vision_api`（视觉模型）/ `dify`（Dify 多模态工作流）/ `mock`（离线演示固定样例）。
 - 引擎未配置或识别失败返回 `2002`；失败时 `data.raw_text` 尽可能带回原文，前端可引导用户复制到文本框继续记账。
+- 没有云端 Key 的演示环境可设 `OCR_PROVIDER=mock`：不联网、返回固定两笔样例（商户名带 `MOCK_OCR` 前缀），
+  `ocr_engine=mock` 会如实标注，链路（勾选 → 逐条入库）可完整走完。
 
 ### 2.4 明细列表 `【已实现】`
 
@@ -178,6 +200,20 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 - `slots` 由 LLM 解析，`answer_text` 由后端模板拼数字生成，**LLM 不参与算数**。
 - 前端只渲染 `answer_text` 与 `table`，`table` 为空时隐藏表格。
 - 实现进度（2026-11-18）：槽位抽取（`logic/query_parser.extract_slots`）+ 真实聚合已接入，`answer_text` 与 `table` 均由数据库计算得出；LLM 不参与算数，仅在有 Key 时辅助解析。
+
+**支持的问法（v1.2 扩展，全部为规则 + SQL，无需模型 Key）**
+
+| 问法 | `slots.agg` | 说明 |
+|---|---|---|
+| 「这个月餐饮花了多少」 | `sum` | 指定类别汇总 |
+| 「这个月哪类花得最多 / 最少」 | `top` | `group_by=category`，`order=asc` 表示最少 |
+| 「这个月哪天花得最多」 | `top` | `group_by=date`，按天排行 |
+| 「花得最多的前 3 类」 | `top` | `limit=3`，支持「前三 / top5」 |
+| 「最近 7 天支出趋势」 | `trend` | 逐日汇总，给出最高的一天 |
+| 「这个月比上个月多花多少」 | `compare` | 返回本月 / 上月两组，含差额与百分比 |
+
+`slots` 新增字段：`order`（`desc`/`asc`）、`limit`（`int|null`）、`compare_expr` / `compare_start` / `compare_end`（环比基准）。
+环比时 `time_range` 仍是**当前周期**，基准区间单独放在 `compare_start` / `compare_end`。
 
 ## 4. 统计 `【已实现】`
 
@@ -267,8 +303,12 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 **POST** `/demo/reset`
 
 ```json
-{ "code": 0, "message": "ok", "data": { "deleted_records": 60, "deleted_budgets": 3 } }
+{ "code": 0, "message": "ok", "data": {
+    "deleted_records": 60, "deleted_budgets": 3, "deleted_notifications": 2 } }
 ```
+
+> `deleted_notifications`：重置会连同提醒横幅一起清空。不清会留下旧「已读」记录，
+> 让重新演示时同 key 的提醒被判为"已关闭"而无法再次弹出。
 
 ## 8. 健康检查 `【已实现】`
 
@@ -296,11 +336,12 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 | `GET /budgets/alerts` | 已实现 | **算**出来的实时使用率（进度条用），状态由后端判定（0.8 预警 / 1.0 超支） |
 | `GET /categories` | 已实现 | 直接读词典文件，不受库状态影响 |
 | `POST /demo/load` | 已实现 | 幂等：已有演示数据不重复导入；同时布置 4 条演示预算 |
-| `POST /demo/reset` | 已实现 | 清空该用户流水与预算，返回删除条数 |
+| `POST /demo/reset` | 已实现 | 清空该用户流水、预算**与提醒**，返回三项删除条数 |
 | `POST /records/ocr` | 已实现 | 视觉模型 / Dify 多模态 → 多笔 `drafts[]`；未配置返回 2002 |
 | `GET /alerts` | 已实现 | **读** notifications 表（横幅数据源），拉取时事件驱动补扫 |
 | `POST /alerts/{id}/read` | 已实现 | 关闭单条横幅；重复扫描不会把它刷回未读 |
 | `POST /alerts/read-all` | 已实现 | 全部关闭 |
+| `POST /alerts/replay` | 已实现 | 演示专用：已读提醒一键还原为未读 |
 | `POST /voice` | 已实现 | 音频 → 云端 ASR → 文本 → 草稿（可选 `auto_commit`） |
 | `GET /voice/status` | 已实现 | 语音能力探测：`available` / `engine` |
 | `GET /health` | 已实现 | 前后端连通性检查 |
@@ -339,6 +380,8 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 
 - `fields` / `missing_fields` / `clarify_question` 与 §2.1 **完全同构**，前端复用同一套确认卡渲染。
 - `asr_engine`：`cloud`（云端转写）/ `agent`（李语琛的 `speech_to_text`）/ `mock`（离线演示）。
+  `cloud` 背后支持三种协议（`ASR_PROTOCOL=chat|openai|omni`）：团队选用**阿里云百炼 `qwen3-asr-flash`**（chat 协议）；
+  换智谱走 `openai`。协议选错云端返回 404，看起来像 Key 失效——用 `scripts/check_asr.py` 一条命令区分 401/404。
   `mock` 是明确的演示态，答辩时如实说明「当前未接真实 ASR」。
 - `action` 字段（前端可按需读取）：
   - 不返回 / 缺省 → 正常草稿，渲染确认卡；
@@ -385,6 +428,48 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 
 **POST** `/alerts/read-all` → `{ "updated": 1, "unread_count": 0 }`。
 
+**POST** `/alerts/replay` → `{ "replayed": 1, "unread_count": 1 }`，**演示专用**：把已读提醒重置为未读。
+正常业务里「关掉就不再弹」是正确行为，这个接口只为答辩现场反复演示提供出口，不要做成常规按钮。
+
 去重口径（重要，避免「关掉又冒出来」）：同一个月里同一 `(type, category)` 只保留一行，
 重复扫描只刷新文案与数字、**保留 `is_read`**；条件已消失的未读提醒会被清掉，
 已读历史保留。换月后新提醒重新出现为未读。
+
+## 13. 统一对话入口 `【已实现】`（v1.2 新增）
+
+**POST** `/agent/chat`
+
+之前"这句是记账还是查账"由前端关键词表判断，不含关键词的句子（如「帮我看看最近消费」）会被当成记账。
+现在判断收回后端，前端只渲染：
+
+```json
+// 请求
+{ "message": "有什么要提醒我的吗", "session_id": "s_1", "auto_commit": false }
+
+// 响应
+{ "code": 0, "message": "ok", "data": {
+    "intent": "alert",
+    "reply": "有 1 条提醒：娱乐已超支。",
+    "draft": null,
+    "table": [],
+    "alerts": [ { "id": 1, "type": "budget_over", "level": "danger",
+                  "title": "娱乐已超支", "message": "..." } ],
+    "session_id": "s_1"
+} }
+```
+
+| intent | 触发 | 额外字段 |
+|---|---|---|
+| `record` | 记账语句（默认） | `draft`（与 §2.1 同构）、`record_id`（`auto_commit=true` 时） |
+| `query` | 查账问句（多少 / 哪类 / 哪天 / 趋势 / 环比…） | `reply`、`table`、`slots` |
+| `budget` | 「给餐饮设 500 预算」 | `slots.month/category/amount`，**会真的写库** |
+| `alert` | 「有什么要提醒我的」 | `alerts`（未读提醒列表） |
+| `reject` | 借贷套现等越界请求 | `reply` 为拒绝 + 引导文案 |
+
+约定：
+
+- `session_id` 与 §2.1 共用，多轮补全在统一入口同样生效；
+- 记账默认只出草稿，`auto_commit=true` 且槽位齐全才入库；
+- 旧接口 `/records/parse`、`/query`、`/budgets` 全部保留，前端可渐进切换。
+
+**GET** `/agent/intents`：返回支持的能力清单（前端可据此渲染引导语，不必再硬编码词表）。

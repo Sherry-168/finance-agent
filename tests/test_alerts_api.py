@@ -127,6 +127,22 @@ def test_read_unknown_alert_returns_1002(api):
     assert body["code"] == 1002
 
 
+def test_replay_resets_read_state_for_demo(api):
+    """答辩反复演示：点过「✕」的提醒可以一键还原成未读。"""
+    _set_budget(api, 100)
+    _add_record(api, 120)
+
+    assert api.post("/api/v1/alerts/read-all").json()["data"]["updated"] == 1
+    assert api.get("/api/v1/alerts").json()["data"]["unread_count"] == 0
+
+    body = api.post("/api/v1/alerts/replay").json()
+    assert body["code"] == 0
+    assert body["data"]["replayed"] == 1
+    assert body["data"]["unread_count"] == 1
+    # 还原后再拉，横幅应重新出现
+    assert len(api.get("/api/v1/alerts").json()["data"]["items"]) == 1
+
+
 def test_invalid_month_returns_1001(api):
     body = api.get("/api/v1/alerts", params={"month": "2026-13"}).json()
     assert body["code"] == 1001
