@@ -282,15 +282,24 @@ docker compose exec backend python -m pytest tests -q   # 镜像内已包含 tes
 
 ### 8.8 全模态与提醒专项测试
 
-> ⚠️ **本节与 §8.9 的部分工具尚未提交到仓库**（截至 2026-11-29 核对）：
+**三份正式交付物**（都在仓库里，可直接查阅）：
+
+| 交付物 | 文件 | 内容 |
+|---|---|---|
+| 端到端测试与专项报告 | `端到端测试与全模态提醒专项报告.md` | 文本/语音/OCR/提醒四条链路 HTTP 实测、发现并修复的 3 个 Bug、回归用例与复现命令 |
+| 语音准确率报告 | `asr-benchmark-report.md` | 6 条样本（笔记本麦克风 × 安静/风扇噪音）字符准确率 100%（CER=0） |
+| 横幅验证快照 | `alert-banner-sample.html` | 爆表数据触发的橙/红两条真实横幅 HTML |
+
+> ⚠️ **以下工具尚未提交到仓库**（截至 2026-11-30 核对）：
 > `scripts/asr_benchmark.py`、`scripts/asr_sample_helper.py`、`scripts/load_alert_fixture.py`、
-> `scripts/record_gui_demo.py`、`scripts/demo_record.py`、`scripts/replay_alert_banner.py`
-> 只存在于测评同学的本地工作副本，主分支没有这些文件。
-> 测评结论见根目录 `asr-benchmark-report.md`；下面的命令请在该副本里执行，或先让对应同学把脚本提交上来。
-> 需要「把已读提醒重置为未读」做反复演示时，主分支已提供 **`POST /alerts/replay`**（见 §8.6）。
+> `scripts/record_gui_demo.py`、`scripts/demo_record.py`、`scripts/replay_alert_banner.py`，
+> 以及它们依赖的 `data/alert_fixture.json`、`data/asr_samples/` 和录屏产物。
+> 这些只存在于测评同学的本地副本，下面的命令请在该副本里执行，或让对应同学提交上来。
+> 需要「把已读提醒重置为未读」做反复演示时，主分支已提供 **`POST /alerts/replay`**（见 §8.6）；
+> 前端「🔄 重播横幅」按钮**尚未实现**，目前用接口调用。
 >
-> **ASR 三种云端协议已经在主分支实现**（`openai` / `chat` / `omni`），下面三组配置可直接用；
-> 协议选错会 404，是最容易误判成「Key 失效」的坑。
+> **ASR 三种云端协议已经在主分支实现**（`chat` / `openai` / `omni`），下面三组配置可直接用；
+> 协议选错会 404，是最容易误判成「Key 失效」的坑。配好后跑 `python scripts/check_asr.py` 一条命令验证。
 
 **语音准确率实测**（不同麦克风 / 环境噪音）：
 
@@ -350,7 +359,7 @@ python scripts/load_alert_fixture.py --mode api --base-url http://127.0.0.1:8000
 
 数据文件 `data/alert_fixture.json` 会同时制造：餐饮 90/100（橙色 warning）、
 娱乐 130/100（红色 over）、交通 500/总预算 2000（正常）。脚本会断言 `/alerts` 同时返回
-橙、红两条提醒，并把真实横幅 HTML 写入 `docs/alert-banner-sample.html`。
+橙、红两条提醒；仓库根目录的 `alert-banner-sample.html` 就是从这条链路抓下来的横幅快照。
 
 ### 8.9 答辩演示录屏物料
 
@@ -358,17 +367,17 @@ python scripts/load_alert_fixture.py --mode api --base-url http://127.0.0.1:8000
 
 ```bash
 # 前置：docker compose up -d --build，浏览器打开 http://localhost:7860 并置于前台
-python scripts/record_gui_demo.py --out docs/demo-recording.mp4 --seconds 50
+python scripts/record_gui_demo.py --out demo-recording.mp4 --seconds 50
 ```
 
 脚本用 mss 抓屏 + ffmpeg 编码，按「片头横幅 → 对话追问 → 草稿生成 → 统计图表」四幕
-自动点击真实 Gradio 界面，产出 `docs/demo-recording.mp4`（约 68 秒、1280×720）。
+自动点击真实 Gradio 界面，产出 `demo-recording.mp4`（约 68 秒、1280×720）。
 依赖 `mss / pyautogui / opencv-python / imageio-ffmpeg`。
 
 **分镜预演动画**（备用/先讲故事线）：
 
 ```bash
-python scripts/demo_record.py            # 生成 docs/demo-storyboard.mp4 + 分镜说明
+python scripts/demo_record.py            # 生成 demo-storyboard.mp4 + 分镜说明（脚本未入库）
 ```
 
 动画底层数据全部来自真实接口链路，但不是 Gradio 界面录屏；
@@ -420,4 +429,6 @@ DIFY_INPUT_KEY=user_input                   # 必须等于工作流「开始节�
 | 江为 | 测试与交付：示例账单数据准备、测试用例编写、README 维护、答辩 PPT 与演示视频 |
 
 > 启动命令以本文与仓库实际文件为准；后续接口变更请先修改 `docs/api.md` 再变更代码。
+
+
 
