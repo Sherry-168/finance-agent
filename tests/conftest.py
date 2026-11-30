@@ -1,13 +1,19 @@
 """pytest 公共夹具（第二周新增）。
 
-关键点：**测试绝不碰 data/finance.db**
+关键点一：**测试绝不碰 data/finance.db**
 --------------------------------------
 接口测试会走真实的 `init_database()` 与请求生命周期，如果沿用默认库路径，
 跑一次测试就会把开发者本地的演示数据写脏（甚至删掉别人导入的样例）。
 所以在导入 `app.*` 之前把 `DB_PATH` 指向临时目录，`app.core.config` 读到的
 就是隔离库；每个用例再清一遍业务表，保证用例之间互不影响。
 
-`ASR_PROVIDER=mock`：语音用例不联网也能跑，转写结果固定为 `ASR_MOCK_TEXT`。
+关键点二：**测试绝不读开发者的 .env 真 Key**
+------------------------------------------
+`app.core.config` 在导入时会 `load_dotenv(.env)`，而 `.env` 里可能有真实的
+LLM / Dify / 百炼 Key。一旦读到，测试就会真的发网络请求：既慢（一次全量跑 100 多秒），
+又会让「没配置时应降级」这类用例失败——本地有没有 Key 决定了测试结果，这是不可接受的。
+所以这里**显式清空所有密钥类环境变量**（`os.environ` 优先于 `load_dotenv`，不会覆盖），
+让测试永远在「零外部密钥」的确定状态下跑。
 """
 from __future__ import annotations
 
@@ -23,8 +29,16 @@ os.environ["DB_PATH"] = _DB_FILE
 os.environ["ASR_PROVIDER"] = "mock"
 os.environ["ASR_MOCK_TEXT"] = "昨天打车 32 块"
 os.environ["OCR_PROVIDER"] = "local"
-os.environ["VISION_API_KEY"] = ""
 os.environ.setdefault("DEFAULT_USER_ID", "demo_user")
+
+# 清空密钥，保证测试不联网、结果与开发者本机配置无关（见文件头「关键点二」）
+os.environ["LLM_PROVIDER"] = "openai"
+os.environ["LLM_API_KEY"] = ""
+os.environ["DIFY_API_KEY"] = ""
+os.environ["ASR_API_KEY"] = ""
+os.environ["VISION_API_KEY"] = ""
+os.environ["ASR_BASE_URL"] = ""
+os.environ["ASR_PROTOCOL"] = "chat"
 
 
 def _cleanup() -> None:
