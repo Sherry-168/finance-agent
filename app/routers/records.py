@@ -45,7 +45,7 @@ class RecordCreateRequest(BaseModel):
     raw_text: str = Field(..., description="用户原始输入 / OCR 原文，用于溯源")
     merchant: str | None = None
     note: str | None = None
-    draft_id: str | None = Field(None, description="草稿 id，便于回溯来源")
+    draft_id: str | None = Field(None, min_length=1, description="确认键，同一张草稿重试时原样传回")
     source: Literal["text", "ocr", "voice", "manual", "demo"] = Field(
         "text", description="录入来源，落库时写入 records.source"
     )
@@ -120,6 +120,7 @@ def create_record(payload: RecordCreateRequest, conn: Any = Depends(get_db)) -> 
                 "note": payload.note,
             },
             raw_text=payload.raw_text,
+            draft_id=payload.draft_id,
             source=payload.source,
             user_id=DEFAULT_USER_ID,
         )

@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from pathlib import Path
@@ -92,6 +93,11 @@ def add_record(
     confirmed: int = 1,
 ) -> int:
     """入库一条记录，返回自增 id。confirmed 默认 1（确认入库），草稿传 0。"""
+    with conn:
+        return _insert_record(conn, record, user_id, confirmed)
+
+
+def _insert_record(conn: sqlite3.Connection, record: dict[str, Any], user_id: str, confirmed: int) -> int:
     cur = conn.execute(
         """INSERT INTO records
            (user_id, amount_cents, category, merchant, occurred_at, source, raw_text, note, confirmed)
@@ -108,8 +114,33 @@ def add_record(
             int(confirmed),
         ),
     )
-    conn.commit()
     return cur.lastrowid
+
+
+def confirm_once(conn: sqlite3.Connection, record: dict[str, Any], user_id: str, draft_id: str) -> tuple[int, bool]:
+    """在同一事务中写流水和确认凭据；第二个返回值表示本次是否新建。"""
+    encoded = json.dumps(record, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    fingerprint = hashlib.sha256(encoded).hexdigest()
+    with conn:
+        # 先取得写锁，使并发重试在读取凭据之前等待首次提交完成。
+        conn.execute("BEGIN IMMEDIATE")
+        previous = conn.execute(
+            """SELECT c.payload_hash, r.id FROM draft_confirmations c
+               LEFT JOIN records r ON r.id = c.record_id AND r.user_id = c.user_id
+               WHERE c.user_id = ? AND c.draft_id = ?""", (user_id, draft_id)
+        ).fetchone()
+        if previous:
+            if previous["id"] is None:
+                raise ValueError("这笔流水已删除，请重新生成草稿")
+            if previous["payload_hash"] != fingerprint:
+                raise ValueError("草稿已确认，修改请前往流水明细")
+            return previous["id"], False
+        record_id = _insert_record(conn, record, user_id, confirmed=1)
+        conn.execute(
+            "INSERT INTO draft_confirmations (user_id, draft_id, payload_hash, record_id) VALUES (?, ?, ?, ?)",
+            (user_id, draft_id, fingerprint, record_id),
+        )
+        return record_id, True
 
 
 def add_records(

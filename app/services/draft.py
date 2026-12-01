@@ -51,8 +51,8 @@ CANCEL_MESSAGE = "好的，这笔先不记了～想记的时候再跟我说一�
 
 
 def next_draft_id() -> str:
-    """草稿 id：只需在同一会话内可回溯，不做持久化。"""
-    return f"d_{uuid.uuid4().hex[:8]}"
+    """每张草稿独立生成确认键，重试时由调用方原样传回。"""
+    return f"d_{uuid.uuid4().hex}"
 
 
 def empty_fields() -> dict[str, Any]:
@@ -180,6 +180,7 @@ def commit_draft(
     raw_text: str,
     source: str = "text",
     user_id: str | None = None,
+    draft_id: str | None = None,
 ) -> int:
     """把草稿槽位确认入库，返回记录 id。
 
@@ -201,7 +202,12 @@ def commit_draft(
             "raw_text": raw_text,
         }
     )
-    record_id = dao.add_record(conn, record, user_id=user_id or DEFAULT_USER_ID, confirmed=1)
+    if draft_id is not None:
+        record_id, created = dao.confirm_once(conn, record, user_id or DEFAULT_USER_ID, draft_id)
+        if not created:
+            return record_id
+    else:
+        record_id = dao.add_record(conn, record, user_id=user_id or DEFAULT_USER_ID, confirmed=1)
     refresh_notifications(conn, fields["occurred_at"], user_id=user_id)
     return record_id
 
