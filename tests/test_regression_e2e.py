@@ -98,12 +98,12 @@ def test_same_category_anomalies_deduped(api, conn):
     dao.add_record(conn, {"amount_cents": 20000, "category": "餐饮", "occurred_at": "2026-11-10"})
     dao.add_record(conn, {"amount_cents": 30000, "category": "餐饮", "occurred_at": "2026-11-11"})
 
-    dao.scan_and_notify(conn, month=MONTH)
+    dao.scan_and_notify(conn, month="2026-11")
     rows = [r for r in dao.list_notifications(conn) if r["type"] == "anomaly"]
     assert len(rows) == 1, f"同类异常应去重为一条，实际 {len(rows)} 条"
 
     # 点已读后再扫一次，不能复活
     dao.mark_notification_read(conn, rows[0]["id"])
-    dao.scan_and_notify(conn, month=MONTH)
+    dao.scan_and_notify(conn, month="2026-11")
     unread = [r for r in dao.list_notifications(conn) if r["type"] == "anomaly" and r["is_read"] == 0]
     assert unread == [], "点已读后轮询不应让同类异常提醒复活"

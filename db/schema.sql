@@ -6,6 +6,15 @@
 
 PRAGMA foreign_keys = ON;
 
+-- 确认凭据独立于流水，用户删除流水后，迟到的重试也不能把它重新记入。
+CREATE TABLE IF NOT EXISTS draft_confirmations (
+    user_id TEXT NOT NULL,
+    draft_id TEXT NOT NULL,
+    payload_hash TEXT NOT NULL,
+    record_id INTEGER NOT NULL,
+    PRIMARY KEY (user_id, draft_id)
+);
+
 -- 消费记录表（核心表）
 CREATE TABLE IF NOT EXISTS records (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,

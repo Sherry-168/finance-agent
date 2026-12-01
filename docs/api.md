@@ -115,6 +115,7 @@
 
 - `amount` / `category` / `occurred_at` / `raw_text` **必填**；`merchant` / `note` 可空。
 - 可选透传 `draft_id`、`source`（`text`/`ocr`/`voice`/`manual`/`demo`），`source` 会写入 `records.source`。
+- 每张草稿使用独立的 `draft_id`。同一用户重试确认时沿用该 ID 和相同内容，返回首次写入的流水 ID。改动已确认的草稿内容或重试已删除的流水会返回业务码 1001；修正已入账流水请走修改接口。不传草稿 ID 时，每次提交均新建流水。
 - `unread_alerts`（v1.2 新增）：入库后后端自动扫过预算 / 异常巡检，这里直接回最新未读数，
   前端确认成功后即可点亮顶部横幅，不必等下一次轮询。
 
