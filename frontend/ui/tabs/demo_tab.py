@@ -28,14 +28,14 @@ def check_backend() -> str:
             else ""
         )
         return c.tip(
-            f"后端未连通：{exc.message}<br>"
+            f"后端未连通：{exc.message} "
             f"请求地址：{API_BASE_URL}　耗时 {elapsed:.0f} ms。{hint}",
             kind="error",
         )
 
     elapsed = (time.perf_counter() - started) * 1000
     return c.tip(
-        f"后端连通正常：{detail}<br>"
+        f"后端连通正常：{detail} "
         f"请求地址：{API_BASE_URL}　耗时 {elapsed:.0f} ms。",
         kind="ok",
     )
@@ -46,7 +46,7 @@ def load_demo_data() -> str:
     try:
         result = api.demo_load()
     except api.ApiError as exc:
-        return c.tip(f"演示数据加载失败：{escape(exc.message)}", kind="error")
+        return c.tip(f"演示数据加载失败：{exc.message}", kind="error")
 
     return c.tip(
         f"演示账本已就绪，共 {result.get('records', 0)} 笔明细（{result.get('months', 0)} 个月）。",
@@ -58,7 +58,7 @@ def preview_demo_data() -> str:
     try:
         preview = api.demo_preview()
     except api.ApiError as exc:
-        return c.tip(f"演示账本读取失败：{escape(exc.message)}", kind="error")
+        return c.tip(f"演示账本读取失败：{exc.message}", kind="error")
 
     totals = preview.get("monthly_totals") or []
     if not totals:
@@ -73,7 +73,7 @@ def preview_demo_data() -> str:
         for row in preview["recent_records"]
     )
     budgets = [
-        {**item, "category": escape(item["category"] or ""), "used": item["spent"], "amount": item["limit"]}
+        {**item, "category": item["category"] or "", "used": item["spent"], "amount": item["limit"]}
         for item in preview["budgets"]
     ]
     return (
@@ -91,7 +91,7 @@ def reset_demo_data(confirm: bool):
     try:
         result = api.demo_reset()
     except api.ApiError as exc:
-        return c.tip(f"清空失败：{escape(exc.message)}", kind="error"), False
+        return c.tip(f"清空失败：{exc.message}", kind="error"), False
 
     return (
         c.tip(
@@ -123,7 +123,7 @@ def replay_banner() -> str:
     return c.tip(
         f"已重播提醒横幅：{detail}。"
         f"顶部横幅已重新出现，可到「记账对话」页查看。"
-        f"{f'<br>{notice}' if notice else ''}",
+        f"{f' {notice}' if notice else ''}",
         kind="ok",
     )
 

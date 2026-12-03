@@ -8,6 +8,7 @@ Day 6 契约（docs/api.md §6，仅统计 confirmed=1）：
 """
 
 import re
+import math
 from datetime import date
 
 import gradio as gr
@@ -23,7 +24,11 @@ _MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 def _save_budget(month: str, category: str, amount):
     """保存预算；返回 (status_html, progress_html)。"""
     category_arg = None if category in (None, "", TOTAL_BUDGET_LABEL) else category
-    if amount is None or float(amount) <= 0:
+    try:
+        amount = float(amount) if not isinstance(amount, bool) else float("nan")
+    except (TypeError, ValueError, OverflowError):
+        amount = float("nan")
+    if not math.isfinite(amount) or amount <= 0:
         return c.tip("预算金额必须大于 0。", kind="error"), None
     payload_month = (month or "").strip()
     if not _MONTH_RE.match(payload_month):
@@ -42,7 +47,7 @@ def _save_budget(month: str, category: str, amount):
     label = category_arg or TOTAL_BUDGET_LABEL
     status = c.tip(
         f"{payload_month} 的「{label}」预算已保存为 {c.format_yuan(result.get('amount'))}。"
-        f"{f'<br>{notice}' if notice else ''}",
+        f"{f' {notice}' if notice else ''}",
         kind="ok",
     )
     return status, result.get("month") or payload_month

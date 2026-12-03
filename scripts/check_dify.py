@@ -80,7 +80,6 @@ def main(argv: list[str] | None = None) -> int:
     if not fields.get("amount"):
         print("! 槽位里没有金额——工作流输出字段名可能不是 amount（允许 amount/date/description 别名）")
         return 1
-        return 1
     print("✓ Dify 接入可用")
     return 0
 

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
+FIXTURES = Path(__file__).resolve().parent
 LEDGER = json.loads((FIXTURES / "two_month_ledger.json").read_text(encoding="utf-8"))
 
 
@@ -74,7 +74,7 @@ def test_load_case_populates_isolated_db():
     import sys
 
     sys.path.insert(0, str(FIXTURES.parent))
-    from fixtures.load_two_month_ledger import load_case
+    from load_two_month_ledger import load_case
 
     conn = sqlite3.connect(":memory:")
     conn.execute(

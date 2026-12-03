@@ -13,7 +13,7 @@ import datetime as dt
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.config import DEFAULT_USER_ID
 from app.core.db import get_db
@@ -39,7 +39,7 @@ class ParseRequest(BaseModel):
 class RecordCreateRequest(BaseModel):
     """确认入库入参（金额单位：元）。"""
 
-    amount: float = Field(..., gt=0, description="金额（元），统一记正数支出")
+    amount: float = Field(..., ge=0.01, le=90_000_000_000_000, allow_inf_nan=False, description="金额（元），统一记正数支出")
     category: str = Field(..., description="8 类之一，后端负责归一化")
     occurred_at: str = Field(..., description="消费时间，YYYY-MM-DD 或 YYYY-MM-DD HH:MM")
     raw_text: str = Field(..., description="用户原始输入 / OCR 原文，用于溯源")
@@ -50,18 +50,36 @@ class RecordCreateRequest(BaseModel):
         "text", description="录入来源，落库时写入 records.source"
     )
 
+    @field_validator("occurred_at")
+    @classmethod
+    def validate_date(cls, value: str) -> str:
+        return _validated_timestamp(value)
+
 
 class RecordUpdateRequest(BaseModel):
     """修正记录入参：只传需要改的字段，全部可选。"""
 
-    amount: float | None = Field(None, gt=0, description="金额（元）")
+    amount: float | None = Field(None, ge=0.01, le=90_000_000_000_000, allow_inf_nan=False, description="金额（元）")
     category: str | None = None
     merchant: str | None = None
     occurred_at: str | None = None
     note: str | None = None
 
+    @field_validator("occurred_at")
+    @classmethod
+    def validate_date(cls, value: str | None) -> str | None:
+        return _validated_timestamp(value) if value is not None else None
+
 
 # ---------------------------------------------------------------- 内部工具
+
+
+def _validated_timestamp(value: str) -> str:
+    """Normalize local timestamps so SQL text comparisons use one format."""
+    parsed = dt.datetime.fromisoformat(value)
+    if parsed.tzinfo is not None:
+        raise ValueError("消费时间请使用本地日期时间，不带时区")
+    return parsed.date().isoformat() if len(value) == 10 else parsed.isoformat(sep=" ")
 
 
 def _to_item(row: dict[str, Any]) -> dict[str, Any]:
@@ -85,9 +103,9 @@ def _exclusive_end(end: str | None) -> str | None:
         return None
     try:
         day = dt.date.fromisoformat(end)
-    except ValueError:
-        return end
-    return (day + dt.timedelta(days=1)).isoformat()
+        return (day + dt.timedelta(days=1)).isoformat()
+    except (ValueError, OverflowError):
+        raise ApiError(PARAM_ERROR, "结束日期无效或超出支持的日期范围")
 
 
 # ---------------------------------------------------------------- 解析
@@ -152,6 +170,13 @@ def list_records(
 ) -> dict[str, Any]:
     """按时间/类别筛选分页返回明细，时间倒序。"""
     end_exclusive = _exclusive_end(end)
+    if start:
+        try:
+            start = dt.date.fromisoformat(start).isoformat()
+        except ValueError:
+            raise ApiError(PARAM_ERROR, "开始日期格式应为 YYYY-MM-DD")
+        if end_exclusive and start >= end_exclusive:
+            raise ApiError(PARAM_ERROR, "开始日期不能晚于结束日期")
     category = normalize_category(category) if category else None
 
     total = dao.count_records(

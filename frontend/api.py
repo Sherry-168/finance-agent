@@ -140,6 +140,7 @@ def normalize_draft(data: dict | None) -> dict:
         "parser_engine": data.get("parser_engine"),
         "missing_fields": missing,
         "clarify_question": (data.get("clarify_question") or None),
+        "amount_options": [dict(option) for option in (data.get("amount_options") or []) if isinstance(option, dict)],
     }
 
 

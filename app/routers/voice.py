@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from app.adapters import asr
 from app.core.config import DEFAULT_USER_ID, MAX_UPLOAD_MB, max_upload_bytes
@@ -42,16 +43,16 @@ async def create_voice_draft(
     conn: Any = Depends(get_db),
 ) -> dict[str, Any]:
     """把一段录音转成记账草稿；识别失败返回 2003，不影响文本输入。"""
-    audio = await file.read()
+    audio = await file.read(max_upload_bytes() + 1)
     _check_size(len(audio))
 
     try:
-        transcript, engine = asr.speech_to_text(audio, file.filename)
+        transcript, engine = await run_in_threadpool(asr.speech_to_text, audio, file.filename)
     except asr.AsrError as exc:
         # 2003 + 可读文案：前端据此引导用户切回文本框，而不是弹一个技术栈错误
         raise ApiError(ASR_ERROR, str(exc))
 
-    draft = build_draft(transcript, session_id=session_id, conn=conn)
+    draft = await run_in_threadpool(build_draft, transcript, session_id=session_id, conn=conn)
     payload: dict[str, Any] = {
         "transcript": transcript,
         "asr_engine": engine,
@@ -68,7 +69,7 @@ async def create_voice_draft(
             # 不替用户猜：缺金额 / 时间就老老实实回草稿让前端反问
             payload["action"] = "clarify"
             return ok(payload)
-        payload["record_id"] = commit_draft(
+        payload["record_id"] = await run_in_threadpool(commit_draft,
             conn, draft["fields"], raw_text=transcript, source="voice", user_id=DEFAULT_USER_ID
         )
         payload["action"] = "committed"

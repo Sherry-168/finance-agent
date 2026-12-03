@@ -1,0 +1,6 @@
+# Optional CPU OCR. This distribution bundles the Chinese ONNX models,
+# allowing recognition without downloading model files on first launch.
+rapidocr-onnxruntime>=1.4.4,<2
+# Keep compatible with the project's existing NumPy 1.x scientific stack.
+numpy>=1.24,<2
+opencv-python>=4.5.1.48,<4.12

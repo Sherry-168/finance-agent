@@ -606,11 +606,11 @@ def create_app() -> gr.Blocks:
                 with gr.Row(visible=True, elem_classes=["fa-bottom-tip"]) as bottom_tip:
                     gr.HTML(
                         c.tip(
-                            '支持的例子：<b class="fa-tip-key">「午饭18」</b>'
-                            '<b class="fa-tip-key">「打车32块」</b>'
-                            '<b class="fa-tip-key">「菜50」</b>'
-                            '<b class="fa-tip-key">「存钱500」</b>。'
-                            "也支持「花」「收入」「存」等动词；问句可直接查账。"
+                            '支持的例子：「午饭18」'
+                            '「打车32块」'
+                            '「菜50」'
+                            '「买书50块」。'
+                            "当前记录支出；问句可直接查账。"
                         )
                     )
                     tip_close_btn = gr.Button("", elem_classes=["fa-tip-close"], scale=0)

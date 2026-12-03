@@ -11,6 +11,7 @@ clarify_question 非空时只出 AI 反问气泡，不渲染确认卡，多轮�
 import json
 import os
 import re
+import math
 import uuid
 from copy import deepcopy
 
@@ -403,7 +404,7 @@ def _submit_ocr(selected, drafts, raw_text, history, edits, rows=None, retry=Fal
         fields = state.get("fields") or {}
         amount = fields.get("amount")
         label = labels.get(draft_id, draft_id)
-        if not isinstance(amount, (int, float)) or isinstance(amount, bool) or amount <= 0:
+        if not isinstance(amount, (int, float)) or isinstance(amount, bool) or not math.isfinite(amount) or amount <= 0:
             state.update(status="failed", error="金额缺失")
             failed.append(f"{label}（金额缺失）")
             continue
@@ -777,8 +778,11 @@ def confirm_record(draft: dict | None, amount, category, merchant, occurred_at, 
     if draft is None:
         return history, draft, c.tip("当前没有待确认的草稿，请先在左侧输入一句话。", kind="warn"), gr.update(visible=False)
 
-    amount_value = float(amount) if amount is not None else None
-    if amount_value is None or amount_value <= 0:
+    try:
+        amount_value = float(amount) if not isinstance(amount, bool) else float("nan")
+    except (TypeError, ValueError, OverflowError):
+        amount_value = float("nan")
+    if not math.isfinite(amount_value) or amount_value <= 0:
         return history, draft, c.tip("金额必须大于 0，请修改后重试。", kind="error"), gr.update(visible=True)
     if not category:
         return history, draft, c.tip("类别不能为空，请从 8 类固定枚举中选择。", kind="error"), gr.update(visible=True)
@@ -965,7 +969,8 @@ OPEN_ANALYSIS_RECORD_JS = r"""() => {
 
 
 def build_chat_tab() -> dict:
-    session_state = gr.State(new_session_id())
+    # Generate the conversation ID on each browser session's first message.
+    session_state = gr.State(None)
     draft_state = gr.State(None)
     analysis_state = gr.State({})
     ocr_drafts_state = gr.State([])
@@ -996,7 +1001,7 @@ def build_chat_tab() -> dict:
 
             with gr.Row(elem_classes=["fa-example-chips"]):
                 example_buttons = []
-                for example in ("打车32块", "吃饭18块", "买菜50块", "存钱500", "这个月花了多少"):
+                for example in ("打车32块", "吃饭18块", "买菜50块", "买书50块", "这个月花了多少"):
                     example_buttons.append(
                         gr.Button(example, elem_classes=["fa-example-chip"], scale=0)
                     )
@@ -1166,7 +1171,7 @@ def build_chat_tab() -> dict:
             today_overview = gr.HTML(c.today_overview_skeleton(), elem_classes=["fa-today-slot"])
 
     # ---------------- 事件绑定 ----------------
-    for button, example in zip(example_buttons, ("打车32块", "吃饭18块", "买菜50块", "存钱500", "这个月花了多少")):
+    for button, example in zip(example_buttons, ("打车32块", "吃饭18块", "买菜50块", "买书50块", "这个月花了多少")):
         button.click(lambda value=example: value, inputs=None, outputs=[text_input])
 
     respond_inputs = [text_input, chatbot, session_state, draft_state, analysis_state]

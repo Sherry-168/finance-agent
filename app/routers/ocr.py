@@ -12,14 +12,21 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, File, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from app.adapters import receipt
 from app.adapters.parser import normalize_many
 from app.core.config import MAX_UPLOAD_MB, max_upload_bytes
 from app.core.response import OCR_ERROR, PARAM_ERROR, ApiError, ok
 from app.services.draft import build_draft_from_fields, next_draft_id
+from logic.receipt_split import amount_options
 
 router = APIRouter(prefix="/records", tags=["ocr"])
+
+
+@router.get("/ocr/status", summary="小票识别可用性")
+def ocr_status() -> dict[str, Any]:
+    return ok({"available": receipt.is_available(), "ocr_engine": receipt.engine_name()})
 
 
 @router.post("/ocr", summary="小票 / 长截图识别为多笔草稿")
@@ -27,7 +34,7 @@ async def recognize_receipt(
     file: UploadFile = File(..., description="小票或长截图，支持一次识别多笔"),
 ) -> dict[str, Any]:
     """返回 `drafts[]`，每笔一张确认卡；识别失败返回 2002 并附带原文供降级。"""
-    image = await file.read()
+    image = await file.read(max_upload_bytes() + 1)
     if not image:
         raise ApiError(PARAM_ERROR, "图片文件为空")
     if len(image) > max_upload_bytes():
@@ -37,7 +44,7 @@ async def recognize_receipt(
         raise ApiError(PARAM_ERROR, "只支持图片格式（png / jpg / webp）")
 
     try:
-        raw_text, items = receipt.recognize(image, content_type)
+        raw_text, items, engine = await run_in_threadpool(receipt.recognize_with_engine, image, content_type)
     except receipt.ReceiptError as exc:
         raise ApiError(OCR_ERROR, str(exc))
 
@@ -49,10 +56,15 @@ async def recognize_receipt(
         # 原文一并返回：前端可让用户复制粘贴到文本框继续记账，不至于彻底走不通
         raise ApiError(OCR_ERROR, "图片里没有识别出可记账的金额", {"raw_text": raw_text})
 
+    if len(drafts) == 1:
+        options = amount_options(raw_text, drafts[0]["fields"]["amount"])
+        if options:
+            drafts = [{**drafts[0], "amount_options": options}]
+
     return ok(
         {
             "drafts": drafts,
-            "ocr_engine": receipt.engine_name(),
+            "ocr_engine": engine,
             "raw_text": raw_text,
         }
     )

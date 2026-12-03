@@ -67,6 +67,21 @@ def test_smoke_script_actually_imports():
             sys.path.remove(frontend_dir)
 
 
+def test_demo_reset_preserves_personal_notifications(api, conn):
+    """Reset is scoped to demo data; personal alerts and read state survive."""
+    api.post("/api/v1/budgets", json={"month": MONTH, "category": "娱乐", "amount": 100})
+    _add(api, 200, "娱乐")
+    api.get("/api/v1/alerts", params={"month": MONTH})
+    before = dao.list_notifications(conn)
+    assert before
+    body = api.post("/api/v1/demo/reset").json()
+    assert body["code"] == 0
+    assert body["data"]["deleted_notifications"] == 0
+    assert dao.list_notifications(conn) == before
+    assert dao.count_records(conn) == 1
+    assert dao.get_budget(conn, MONTH, "娱乐") == 10000
+
+
 def test_demo_reset_clears_notifications(api, conn):
     """演示操作隔离个人流水、预算及提醒，并能在重置后重新加载样例。"""
     api.post("/api/v1/budgets", json={"month": MONTH, "category": "娱乐", "amount": 100})

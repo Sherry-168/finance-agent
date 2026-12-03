@@ -22,6 +22,7 @@ from app.core.config import API_PREFIX, APP_TITLE, CORS_ORIGINS
 from app.core.db import init_database
 from app.core.response import ApiError, NOT_FOUND, PARAM_ERROR, fail
 from app.routers import (
+    analysis,
     agent,
     alerts,
     budgets,
@@ -97,6 +98,7 @@ app.include_router(health.router, prefix=API_PREFIX)
 app.include_router(records.router, prefix=API_PREFIX)
 app.include_router(agent.router, prefix=API_PREFIX)
 app.include_router(query.router, prefix=API_PREFIX)
+app.include_router(analysis.router, prefix=API_PREFIX)
 app.include_router(stats.router, prefix=API_PREFIX)
 app.include_router(budgets.router, prefix=API_PREFIX)
 app.include_router(meta.router, prefix=API_PREFIX)

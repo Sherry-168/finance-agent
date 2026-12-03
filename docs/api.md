@@ -305,11 +305,14 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 
 **POST** `/demo/reset`
 
+仅清空独立 `demo_ledger` 中的流水、预算与提醒。个人账本不受加载和重置影响；旧版本写入个人账本的数据保守保留。
+
 ```json
 { "code": 0, "message": "ok", "data": {
-    "deleted_records": 60, "deleted_budgets": 3, "deleted_notifications": 2 } }
+    "deleted_records": 60, "deleted_budgets": 4, "deleted_notifications": 2 } }
 ```
 
+> `deleted_notifications`：只统计已删除的演示所属提醒；个人提醒及已读状态保留。
 加载和重置使用独立的 `demo_ledger`。旧版本已经写入个人账本的流水及预算会保留。
 
 **GET** `/demo/preview`
@@ -479,3 +482,46 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 - 旧接口 `/records/parse`、`/query`、`/budgets` 全部保留，前端可渐进切换。
 
 **GET** `/agent/intents`：返回支持的能力清单（前端可据此渲染引导语，不必再硬编码词表）。
+
+
+### 本地 OCR 与云端降级（2026-12 功能修复）
+
+安装 `requirements-ocr.txt` 后，`OCR_PROVIDER=local` 真实识别上传图片，返回 `ocr_engine=rapidocr`。
+云端 `api`/`dify` 未配置、报错或未返回条目时可使用同一本地引擎兜底。
+该请求的实际引擎随响应返回，不会把本地结果标成 `vision_api`。
+本地结果保留 `raw_text`；实付/应付优先，总额与商品行不会重复生成消费。
+`GET /api/v1/records/ocr/status` 返回配置可用性；这不是对图片准确率的保证。
+
+### 双期间消费归因分析（2026-12 功能补全）
+
+**POST** `/analysis/compare`：只读真实已确认流水，响应遵循 `{code,message,data}`。
+
+请求示例：
+
+```json
+{"category":"餐饮","mode":"same_period","month":"2026-11","as_of":"2026-11-15"}
+```
+
+- `category`：八类之一，`null` / `全部` 表示全部。
+- `mode`：`same_period`（默认，同期）或 `full_month`（完整自然月）。上月天数不足时，同期模式两期均截取相同可用天数。
+- `as_of`：截止日，缺省为今天；仅指定历史 `month` 时用该月月底。两者同时指定必须属于同月。
+- `session_id` / `question`：兼容前端上下文参数；实际筛选以显式类别、模式和日期为准，页面负责沿用追问条件。
+- 非法日期、月份、类别或模式返回 `1001`，不降级为演示结果。
+
+响应 `data` 包含 `category/mode/month/as_of`，`current` 与 `baseline` 各包含 `start/end/days/total/count/avg`；对外日期含首尾，金额均为元。
+`difference` 为本期减基期，`count_contribution` 与 `price_contribution` 为算术分解（两者之和等于差额，不代表因果关系）。任一期无流水时，贡献为 `null`。
+`merchants` 返回全部正负商户差额，每行含 `merchant/current/baseline/difference/count`（count 为本期笔数）；`evidence` 返回两期真实流水 `id/merchant/occurred_at/amount/category/period`，period 为 `本期` 或 `基期`。
+所有查询限定当前账本和 `confirmed=1`，不包含其他账本或未确认草稿。数字计算复用 Python 整数分统计，不调用模型。
+
+
+### OCR AA / 垫付候选金额
+
+`POST /records/ocr` 在严格证据充分时给单笔草稿附加 `amount_options`：
+`[{"label":"本人承担 28.00 元","amount":28.0,"meaning":"原文明示 2 人 AA，由代码按分计算"}]`。
+条件是原文明确合计/总额/实付，且与草稿金额一致，同时存在明确 AA 人数或本人承担/支付金额。
+仅“2人就餐”不会推断 AA；零人数、矛盾金额/人数、超过总额的本人份额都不生成候选。
+多笔截图不把整张图片的总额错误分配到每笔草稿。
+
+金额按整数分计算；100元分3人时给出原金额100、本人33.33、本人33.34三个候选，明确提示余1分归属需确认。
+后端不自动选候选、不改变 `fields.amount`、不写账本；用户选择并确认后按已有记录接口入库。
+当前只支持原文中阿拉伯数字的明确口径；复杂多人垫付与跨票据结算不推断。

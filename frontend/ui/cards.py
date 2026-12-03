@@ -22,15 +22,15 @@ _CATEGORY_SLUG = {
 }
 
 # 侧栏预算压力三档：分界值集中在此，便于评审时调整
-_PRESSURE_WARN = 0.6
-_PRESSURE_OVER = 0.8
+_PRESSURE_WARN = 0.8
+_PRESSURE_OVER = 1.0
 
 
 def pressure_tier(ratio) -> str:
     """按后端 used_ratio 分档；缺失 / 非数值返回 neutral，不误判为正常绿。"""
     if not isinstance(ratio, (int, float)):
         return "neutral"
-    if ratio > _PRESSURE_OVER:
+    if ratio >= _PRESSURE_OVER:
         return "over"
     if ratio >= _PRESSURE_WARN:
         return "warning"
@@ -83,7 +83,7 @@ def sidebar_budget(
     tier = pressure_tier(ratio)
     pct = min(max(round(float(ratio) * 100), 0), 100) if isinstance(ratio, (int, float)) else "--"
     pct_num = 0 if pct == "--" else pct
-    ratio_text = "已超 80%" if tier == "over" else ("接近上限" if tier == "warning" else "正常")
+    ratio_text = "已达预算上限" if tier == "over" else ("接近上限" if tier == "warning" else "正常")
     remaining = (float(amount) - float(used)) if isinstance(amount, (int, float)) and isinstance(used, (int, float)) else None
     remaining_text = format_yuan(abs(remaining)) if remaining is not None else "--"
     if remaining is not None and remaining < 0:
@@ -120,11 +120,10 @@ def today_overview(
     notice_kind: str = "",
     notice_tip: str = "",
 ) -> str:
-    """右侧今日概览：支出笔数 / 支出合计 / 收入合计 / 预算剩余。"""
+    """右侧今日概览：支出笔数 / 支出合计 / 预算剩余。"""
     count = day.get("count", 0)
     count_text = f"{count} 笔" if isinstance(count, int) else "--"
     spent = format_yuan(day.get("total"))
-    income = "¥ --" if notice_kind == "error" else format_yuan(day.get("income") or 0)
     amount = (total_budget or {}).get("amount")
     used = (total_budget or {}).get("used")
     remaining = (float(amount) - float(used)) if isinstance(amount, (int, float)) and isinstance(used, (int, float)) else None
@@ -144,7 +143,6 @@ def today_overview(
       <div class="fa-section-head"><span class="fa-section-title">今日概览</span></div>
       <div class="fa-today-row"><span>支出笔数</span><b>{count_text}</b></div>
       <div class="fa-today-row is-out"><span>支出合计</span><b>{spent}</b></div>
-      <div class="fa-today-row is-income"><span>收入合计</span><b>{income}</b></div>
       <div class="fa-today-row"><span>预算剩余</span><b>{remaining_text} / {format_yuan(amount)}</b></div>
       {notice_html}
     </div>
@@ -172,7 +170,6 @@ def today_overview_skeleton() -> str:
       <div class="fa-section-head"><span class="fa-section-title">今日概览</span></div>
       <div class="fa-today-row"><span>支出笔数</span><b>-- 笔</b></div>
       <div class="fa-today-row is-out"><span>支出合计</span><b>¥ --</b></div>
-      <div class="fa-today-row is-income"><span>收入合计</span><b>¥ --</b></div>
       <div class="fa-today-row"><span>预算剩余</span><b>-- / --</b></div>
     </div>
     """
@@ -199,7 +196,9 @@ def tip(text: str, kind: str = "info") -> str:
     """kind: info / ok / warn / error（对应 CSS 里的状态配色）。"""
     extra = "" if kind == "info" else f" is-{kind}"
     role = "alert" if kind == "error" else "status"
-    return f'<div class="fa-tip{extra}" role="{role}">{text}</div>'
+    # Keep only our harmless line break convention; all server/user HTML is text.
+    safe_text = escape(str(text)).replace("&lt;br&gt;", "<br>").replace("\n", "<br>")
+    return f'<div class="fa-tip{extra}" role="{role}">{safe_text}</div>'
 
 
 def empty_state(title: str, desc: str, action: tuple[str, str] | None = None) -> str:
@@ -398,7 +397,7 @@ def draft_card(draft: dict) -> str:
 
     badge = "fa-badge is-ok" if not missing else "fa-badge is-warn"
     badge_text = "槽位齐全" if not missing else "待补充"
-    draft_id = draft.get("draft_id")
+    draft_id = escape(str(draft.get("draft_id") or ""))
     title = f"草稿确认卡{f' · {draft_id}' if draft_id else ''}"
 
     return f"""
@@ -430,7 +429,7 @@ def ocr_edit_card(drafts: list, options: dict | None = None, engine: str = "", e
     rows = []
     for index, draft in enumerate(drafts, start=1):
         fields = draft.get("fields") or {}
-        draft_id = draft.get("draft_id")
+        draft_id = escape(str(draft.get("draft_id") or ""))
         state = edits.get(draft_id) or {}
         status = state.get("status") or "pending"
         record_id = state.get("record_id")
@@ -510,14 +509,14 @@ def ocr_drafts_card(drafts: list, engine: str = "") -> str:
                 fields.get("occurred_at") or "时间未识别",
             ) if part
         )
-        warn = f' <span class="fa-missing">待补充 {"、".join(missing)}</span>' if missing else ""
+        warn = f' <span class="fa-missing">待补充 {escape("、".join(str(item) for item in missing))}</span>' if missing else ""
         rows.append(
             '<div class="fa-field-row">'
-            f'<span class="fa-field-label">{index}. {fields.get("category") or "其他"}</span>'
-            f'<span class="fa-field-value">{format_yuan(fields.get("amount"))} · {meta}{warn}</span>'
+            f'<span class="fa-field-label">{index}. {escape(str(fields.get("category") or "其他"))}</span>'
+            f'<span class="fa-field-value">{format_yuan(fields.get("amount"))} · {escape(meta)}{warn}</span>'
             "</div>"
         )
-    engine_text = f" · 引擎 {engine}" if engine else ""
+    engine_text = f" · 引擎 {escape(str(engine))}" if engine else ""
     return (
         '<div class="fa-draft">'
         f'<div class="fa-draft-head"><span class="fa-draft-head-title">小票草稿（{len(drafts)} 笔）</span>'
@@ -539,7 +538,7 @@ def budget_progress(items: list, notice: str = "") -> str:
     status_labels = {"normal": "正常", "warning": "预警", "over": "超支"}
     rows = []
     for item in items:
-        name = item.get("category") or "总预算"
+        name = escape(str(item.get("category") or "总预算"))
         amount = item.get("amount")
         used = item.get("used")
         ratio = item.get("used_ratio")
@@ -581,7 +580,7 @@ def budget_progress(items: list, notice: str = "") -> str:
         """
         )
     body = "".join(rows) or '<div class="fa-empty" style="padding:24px 0;text-align:center;opacity:.65">本月暂未设定预算</div>'
-    notice_html = f"<br><i style='opacity:.7'>{notice}</i>" if notice else ""
+    notice_html = f"<br><i style='opacity:.7'>{escape(str(notice))}</i>" if notice else ""
     return body + f'<div class="fa-tip" style="margin-top:10px">已用 ≥80% 预警、≥100% 超支；使用率由后端聚合（仅已确认记录）。{notice_html}</div>'
 
 
@@ -592,9 +591,9 @@ def budget_list(items: list, notice: str = "") -> str:
     else:
         rows = "".join(
             "<tr>"
-            f"<td>{item.get('category') or '总预算'}</td>"
+            f"<td>{escape(str(item.get('category') or '总预算'))}</td>"
             f"<td style='text-align:right'>{format_yuan(item.get('amount'))}</td>"
-            f"<td style='text-align:right;opacity:.65'>#{item.get('id', '—')}</td>"
+            f"<td style='text-align:right;opacity:.65'>#{escape(str(item.get('id', '—')))}</td>"
             "</tr>"
             for item in items
         )
@@ -604,7 +603,7 @@ def budget_list(items: list, notice: str = "") -> str:
             '<th style="text-align:right">预算上限</th><th style="text-align:right">ID</th></tr></thead>'
             f"<tbody>{rows}</tbody></table>"
         )
-    extra = f'<div class="fa-tip" style="margin-top:8px"><i>{notice}</i></div>' if notice else ""
+    extra = f'<div class="fa-tip" style="margin-top:8px"><i>{escape(str(notice))}</i></div>' if notice else ""
     return (
         '<div class="fa-section-head"><span class="fa-section-title">已设预算</span>'
         '<span class="fa-section-desc">GET /budgets</span></div>'
@@ -643,7 +642,7 @@ def dashboard_card(summary: dict, total_budget: dict | None, notice: str = "") -
     pct = min(round(float(ratio) * 100), 100) if isinstance(ratio, (int, float)) else 0
 
     status_text = {"normal": "状态正常", "warning": "接近预算上限", "over": "已超支"}.get(status, "状态正常")
-    notice_html = f'<div class="fa-dash-notice">{notice}</div>' if notice else ""
+    notice_html = f'<div class="fa-dash-notice">{escape(str(notice))}</div>' if notice else ""
     return f"""
     <div class="fa-dash">
       <div class="fa-dash-label">本月支出</div>

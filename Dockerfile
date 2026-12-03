@@ -24,6 +24,7 @@ WORKDIR /app
 # pip 源：默认走清华镜像（国内评审环境安装快，避免直连 pypi 卡住）。
 # 需要官方源时：docker compose build --build-arg PIP_INDEX_URL=https://pypi.org/simple
 ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+ARG INSTALL_LOCAL_OCR=1
 ENV PIP_INDEX_URL=${PIP_INDEX_URL} \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
@@ -31,13 +32,17 @@ ENV PIP_INDEX_URL=${PIP_INDEX_URL} \
 # 两份 requirements 同名，拷到 /tmp 下改名安装，避免覆盖。
 COPY requirements.txt /tmp/backend-requirements.txt
 COPY frontend/requirements.txt /tmp/frontend-requirements.txt
+COPY requirements-ocr.txt /tmp/ocr-requirements.txt
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tzdata \
+ && if [ "$INSTALL_LOCAL_OCR" = "1" ]; then apt-get install -y --no-install-recommends libglib2.0-0 libgl1; fi \
  && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone \
  && rm -rf /var/lib/apt/lists/* \
  && pip install --upgrade pip \
- && pip install -r /tmp/backend-requirements.txt -r /tmp/frontend-requirements.txt \
- && rm -f /tmp/backend-requirements.txt /tmp/frontend-requirements.txt
+ && if [ "$INSTALL_LOCAL_OCR" = "1" ]; then \
+      pip install -r /tmp/backend-requirements.txt -r /tmp/frontend-requirements.txt -r /tmp/ocr-requirements.txt; \
+    else pip install -r /tmp/backend-requirements.txt -r /tmp/frontend-requirements.txt; fi \
+ && rm -f /tmp/backend-requirements.txt /tmp/frontend-requirements.txt /tmp/ocr-requirements.txt
 
 COPY . .
 

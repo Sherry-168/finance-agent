@@ -1102,12 +1102,28 @@ footer {
     color: var(--fa-primary) !important;
 }
 
-.fa-item-album label[data-testid="block-label"] > span {
-    background: #e8f0fb !important;
+/* Semantic attachment icons replace Gradio's generic file glyph. */
+.fa-item-photo {
+    --fa-attachment-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z'/%3E%3Ccircle cx='12' cy='13' r='4'/%3E%3C/svg%3E");
 }
 
+.fa-item-album {
+    --fa-attachment-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='3' width='16' height='16' rx='2'/%3E%3Cpath d='M17 21H5a2 2 0 0 1-2-2V7M5 15l5-5 4 4 3-3 4 4'/%3E%3Ccircle cx='16' cy='7' r='1'/%3E%3C/svg%3E");
+}
+
+.fa-item-photo label[data-testid="block-label"] svg,
 .fa-item-album label[data-testid="block-label"] svg {
-    color: #3b6fc4 !important;
+    display: none !important;
+}
+
+.fa-item-photo label[data-testid="block-label"] > span::before,
+.fa-item-album label[data-testid="block-label"] > span::before {
+    content: "";
+    width: 17px;
+    height: 17px;
+    background: var(--fa-primary);
+    -webkit-mask: var(--fa-attachment-icon) center / contain no-repeat;
+    mask: var(--fa-attachment-icon) center / contain no-repeat;
 }
 
 .fa-attach-item [data-testid="upload-text"] {
@@ -1160,6 +1176,11 @@ button.fa-attach-item::after {
     background: #f1f3f5;
     border-radius: 999px;
     padding: 2px 7px;
+}
+
+button.fa-item-excel::before {
+    background-color: var(--fa-primary-soft);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238B73D6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='3' width='13' height='18' rx='2'/%3E%3Cpath d='M14 3v18M8 9h13M8 15h13'/%3E%3Crect x='2' y='7' width='10' height='10' rx='1' fill='%23F0EBFC'/%3E%3Cpath d='m5 10 4 4m0-4-4 4'/%3E%3C/svg%3E");
 }
 
 /* 🎤 浮层：锚定在右侧麦克风按钮上方（right 留出最右侧发送按钮的宽度） */
@@ -4637,7 +4658,7 @@ button.lg.stop{
 /* --- 分组标签 --- */
 .ledger-side .fa-nav-group{
     color:#9589B5!important;
-    font-size:10.5px!important;
+    font-size:19.5px!important;
     letter-spacing:.14em!important;
     font-weight:600!important;
     margin:12px 0 4px!important;
@@ -6168,4 +6189,30 @@ body{
     .fa-health-row button.fa-icon-retry{
         margin-left:auto!important;
     }
+}
+/* Keep Gradio's nested batch editor wrappers sized to their content. */
+.ledger-records .fa-flow-panel.gr-group,
+.ledger-records .fa-flow-panel .styler {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 0 0 auto !important;
+    height: auto !important;
+    overflow: visible !important;
+}
+/* OCR and analysis must retain content height inside the scrolling draft column. */
+.ledger-draft .gr-group,
+.ledger-draft .gr-group > .styler {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 0 0 auto !important;
+    height: auto !important;
+    overflow: visible !important;
+}
+/* Dropdown menus in the scrolling sidebar must share its coordinate system. */
+.ledger-draft .options {
+    position: static !important;
+    inset: auto !important;
+    transform: none !important;
+    max-height: 240px !important;
+    overflow-y: auto !important;
 }

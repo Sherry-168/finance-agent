@@ -41,9 +41,9 @@ _CN_UNIT = {"十": 10, "百": 100, "千": 1000}
 _NUM_WITH_UNIT = re.compile(r"(\d+(?:\.\d+)?)\s*(k|K|千|w|W|万|块钱|块|元)")
 _UNIT_FACTOR = {"k": 1000, "K": 1000, "千": 1000, "w": 10000, "W": 10000, "万": 10000}
 # 中文数字 + 货币单位：「三十二块」「一百五」
-_CN_WITH_UNIT = re.compile(r"([零一二三四五六七八九十百两]+)\s*(?:块钱|块|元)")
+_CN_WITH_UNIT = re.compile(r"([零一二三四五六七八九十百千万两]+)\s*(?:块钱|块|元)")
 # 去掉日期片段后再找裸数字，避免把「11月14日」的 11 当成金额
-_DATE_NOISE = re.compile(r"\d{4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*[日号]?|\d{1,2}\s*月\s*\d{1,2}\s*[日号]?|\d{1,2}\s*[-/]\s*\d{1,2}|\d{1,2}\s*[日号]|\d{1,2}:\d{2}")
+_DATE_NOISE = re.compile(r"\d{4}\s*[年/-]\s*\d{1,2}\s*[月/-]\s*\d{1,2}\s*[日号]?|\d{1,2}\s*月\s*\d{1,2}\s*[日号]?|\d{1,2}\s*[-/]\s*\d{1,2}|\d{1,2}\s*[日号]|\d{1,2}:\d{2}")
 _DAY_WORDS = {"大前天": 3, "前天": 2, "昨天": 1, "昨日": 1, "今天": 0, "今日": 0}
 _DATE_FULL = re.compile(r"(\d{4})\s*[年/-]\s*(\d{1,2})\s*[月/-]\s*(\d{1,2})")
 _DATE_MONTH_DAY = re.compile(r"(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]?")
@@ -209,7 +209,11 @@ def _build_messages(text: str) -> list[dict[str, str]]:
 def _normalize_llm_fields(payload: dict[str, Any]) -> dict[str, Any] | None:
     """把模型输出收敛到契约槽位；金额无法解析或为负则视为不合法。"""
     amount = payload.get("amount")
+    if isinstance(amount, bool):
+        return None
     if isinstance(amount, str):
+        if amount.strip().startswith("-"):
+            return None
         amount = _extract_amount(amount)
     if amount is not None:
         if isinstance(amount, bool):
@@ -327,6 +331,8 @@ def _is_rejected(text: str) -> bool:
 
 def parse_text(text: str) -> dict[str, Any]:
     """把一句话解析成槽位，记录本轮实际使用的解析引擎。"""
+    if unsupported_transaction(text):
+        return {**dict.fromkeys(FIELDS), "_unsupported": True, "_rejected": True, "_parser_engine": "rules"}
     result = _llm_parse(text)
     if result is None:
         result = _rule_parse(text)
@@ -337,6 +343,11 @@ def parse_text(text: str) -> dict[str, Any]:
     if _is_rejected(text):
         result["_rejected"] = True
     return result
+
+
+def unsupported_transaction(text: str) -> bool:
+    """The ledger currently models expenses only; never invent a debit for income."""
+    return bool(re.search(r"收入|工资|薪水|奖金|存钱|存款|储蓄|退款|退回|收到.*(?:款|钱|红包)|(?<!\d)[-−]\s*\d", text))
 
 
 def normalize_many(items: list[dict[str, Any]]) -> list[dict[str, Any]]:

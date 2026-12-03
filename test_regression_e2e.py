@@ -82,26 +82,20 @@ def test_smoke_script_actually_imports():
             sys.path.remove(frontend_dir)
 
 
-def test_demo_reset_clears_notifications(api, conn):
-    """Bug2：重置演示数据必须连提醒一起清，否则重置后同 key 提醒永久消失。"""
+def test_demo_reset_preserves_personal_notifications(api, conn):
+    """Reset is scoped to demo data; personal alerts and read state survive."""
     api.post("/api/v1/budgets", json={"month": MONTH, "category": "娱乐", "amount": 100})
     _add(api, 200, "娱乐")
-    api.get("/api/v1/alerts", params={"month": MONTH})  # 生成超支提醒
-
-    assert dao.count_unread_notifications(conn) >= 1
-
+    api.get("/api/v1/alerts", params={"month": MONTH})
+    before = dao.list_notifications(conn)
+    assert before
     body = api.post("/api/v1/demo/reset").json()
     assert body["code"] == 0
-    assert body["data"]["deleted_notifications"] >= 1
-    assert dao.list_notifications(conn) == [], "重置后 notifications 表必须为空"
+    assert body["data"]["deleted_notifications"] == 0
+    assert dao.list_notifications(conn) == before
+    assert dao.count_records(conn) == 1
+    assert dao.get_budget(conn, MONTH, "娱乐") == 10000
 
-    # 重新灌入演示数据 + 制造超支 → 提醒应作为全新未读出现
-    api.post("/api/v1/demo/load")
-    api.post("/api/v1/budgets", json={"month": MONTH, "category": "娱乐", "amount": 100})
-    _add(api, 150, "娱乐")
-    items = api.get("/api/v1/alerts", params={"month": MONTH}).json()["data"]["items"]
-    ent = [i for i in items if i.get("category") == "娱乐" and i["type"] == "budget_over"]
-    assert ent and ent[0]["is_read"] == 0, "重置后同条件超支提醒必须重新弹出"
 
 
 def test_same_category_anomalies_deduped(api, conn):
