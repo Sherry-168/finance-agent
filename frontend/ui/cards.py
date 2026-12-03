@@ -378,16 +378,23 @@ def draft_card(draft: dict) -> str:
                 + _conf_badge(low_conf),
                 unconf=low_conf,
             ),
-            _field_row("商户", fields.get("merchant") or "—"),
+            _field_row("商户", escape(str(fields.get("merchant") or "—"))),
             _field_row(
                 "消费时间",
-                f"{fields.get('occurred_at') or '待补充'}" + missing_mark("occurred_at"),
+                escape(str(fields.get("occurred_at") or "待补充")) + missing_mark("occurred_at"),
             ),
-            _field_row("备注", fields.get("note") or "—"),
+            _field_row("备注", escape(str(fields.get("note") or "—"))),
         ]
     )
 
     rows += _field_row("置信度", confidence_mark(confidence))
+    parser_label = {
+        "rules": "规则解析",
+        "dify": "Dify 工作流",
+        "openai": "直连文本模型",
+    }.get(draft.get("parser_engine"))
+    if parser_label:
+        rows += _field_row("本轮解析", parser_label)
 
     badge = "fa-badge is-ok" if not missing else "fa-badge is-warn"
     badge_text = "槽位齐全" if not missing else "待补充"
@@ -821,8 +828,8 @@ def demo_card() -> str:
     <div class="fa-demo-card">
       <div class="fa-demo-title">演示数据一键灌入</div>
       <div class="fa-demo-desc">
-        评审环境没有 LLM Key 时，用这里加载预置账单（约 60 笔 × 2 个月 + 3 张小票记录），
-        立刻可以体验明细、统计与预算提醒；结束后可一键清空，不影响真实数据判断。
+        加载预置账单后，可在这里查看演示明细、分月统计和预算提醒。
+        演示账本与个人账本独立存放。
       </div>
     </div>
     """

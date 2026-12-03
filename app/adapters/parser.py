@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import calendar
 import datetime as dt
+import math
 import re
 from typing import Any
 
@@ -27,7 +28,7 @@ from app.core.config import (
     has_llm_key,
     parser_provider,
 )
-from logic.classify import classify, normalize_category
+from logic.classify import classify, is_valid_category, normalize_category
 
 FIELDS = ("amount", "category", "merchant", "occurred_at", "note")
 
@@ -211,20 +212,35 @@ def _normalize_llm_fields(payload: dict[str, Any]) -> dict[str, Any] | None:
     if isinstance(amount, str):
         amount = _extract_amount(amount)
     if amount is not None:
+        if isinstance(amount, bool):
+            return None
         try:
             amount = round(float(amount), 2)
         except (TypeError, ValueError):
             return None
-        if amount <= 0:
+        if not math.isfinite(amount) or amount <= 0:
             return None
 
     occurred_at = payload.get("occurred_at") or payload.get("date")
-    if occurred_at and not re.match(r"^\d{4}-\d{2}-\d{2}", str(occurred_at)):
-        occurred_at = _extract_date(str(occurred_at))
+    if isinstance(occurred_at, str):
+        if re.match(r"^\d{4}-\d{2}-\d{2}", occurred_at):
+            try:
+                dt.datetime.fromisoformat(occurred_at)
+            except ValueError:
+                occurred_at = None
+        else:
+            occurred_at = _extract_date(occurred_at)
+    else:
+        occurred_at = None
+
+    category = payload.get("category")
+    category = category if isinstance(category, str) and is_valid_category(category) else None
+    if amount is None and not category and not occurred_at:
+        return None
 
     return {
         "amount": amount,
-        "category": normalize_category(payload.get("category")),
+        "category": category,
         "merchant": payload.get("merchant"),
         "occurred_at": str(occurred_at) if occurred_at else None,
         "note": payload.get("note") or payload.get("description"),
@@ -310,12 +326,15 @@ def _is_rejected(text: str) -> bool:
 
 
 def parse_text(text: str) -> dict[str, Any]:
-    """把一句话解析成槽位。LLM 失败时静默降级到规则，返回结构始终一致。"""
+    """把一句话解析成槽位，记录本轮实际使用的解析引擎。"""
     result = _llm_parse(text)
     if result is None:
         result = _rule_parse(text)
+        engine = "rules"
+    else:
+        engine = parser_provider()
+    result = {**result, "_parser_engine": engine}
     if _is_rejected(text):
-        result = dict(result)
         result["_rejected"] = True
     return result
 
@@ -331,6 +350,7 @@ def normalize_many(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for item in items:
         fields = _normalize_llm_fields(item)
         if fields is not None and fields.get("amount"):
+            fields["category"] = normalize_category(fields["category"])
             normalized.append(fields)
     return normalized
 

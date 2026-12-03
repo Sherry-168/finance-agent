@@ -9,12 +9,14 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from app.core.config import database_file
+from app.core.config import DEFAULT_USER_ID, database_file
 from db import dao
 
 
 def init_database() -> None:
     """建表并写入 8 类分类词典（幂等），应用启动时调用一次。"""
+    if DEFAULT_USER_ID == dao.DEMO_LEDGER:
+        raise ValueError("DEFAULT_USER_ID 不能使用演示账本标识 demo_ledger")
     conn = dao.connect(str(database_file()))
     try:
         dao.init_db(conn)

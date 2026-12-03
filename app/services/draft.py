@@ -140,6 +140,7 @@ def build_draft(
 
     pending = _pending_fields(conn, session_id)
     fields = parse_text(content)
+    parser_engine = fields.get("_parser_engine")
 
     if pending is not None:
         # 有未完成的账：新说到的字段覆盖旧值，没说的沿用上一轮（「不对，是 35 块」也走这里）
@@ -154,6 +155,7 @@ def build_draft(
                 continue
             merged[key] = value
         data = build_draft_from_fields(merged, confidence=0.78)
+        data["parser_engine"] = parser_engine
         if data["missing_fields"]:
             data["action"] = "clarify"
             _remember(conn, session_id, merged)
@@ -167,6 +169,7 @@ def build_draft(
         return data
 
     data = build_draft_from_fields(fields)
+    data["parser_engine"] = parser_engine
     if data["missing_fields"]:
         data["action"] = "clarify"
         _remember(conn, session_id, data["fields"])

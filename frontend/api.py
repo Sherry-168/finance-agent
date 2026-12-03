@@ -137,6 +137,7 @@ def normalize_draft(data: dict | None) -> dict:
         "draft_id": data.get("draft_id"),
         "fields": fields,
         "confidence": data.get("confidence"),
+        "parser_engine": data.get("parser_engine"),
         "missing_fields": missing,
         "clarify_question": (data.get("clarify_question") or None),
     }
@@ -502,3 +503,7 @@ def demo_load() -> dict:
 def demo_reset() -> dict:
     """POST /demo/reset —— 清空演示数据。"""
     return request("POST", "/demo/reset") or {}
+
+
+def demo_preview() -> dict:
+    return request("GET", "/demo/preview") or {}

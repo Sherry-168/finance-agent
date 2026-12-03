@@ -5,6 +5,7 @@ Day 6：接 POST /demo/load、POST /demo/reset（评审无 Key 环境的演示�
 """
 
 import time
+from html import escape
 
 import gradio as gr
 
@@ -41,23 +42,44 @@ def check_backend() -> str:
 
 
 def load_demo_data() -> str:
-    """POST /demo/load：网络失败且允许时降级本地演示数据。"""
-    notice = ""
+    """加载隔离样例，并在当前页展示结果。"""
     try:
         result = api.demo_load()
     except api.ApiError as exc:
-        if api.should_fallback(exc):
-            result = mock.demo_load()
-            notice = mock.NOTICE
-        else:
-            return c.tip(f"演示数据加载失败：{exc.message}", kind="error")
+        return c.tip(f"演示数据加载失败：{escape(exc.message)}", kind="error")
 
     return c.tip(
-        f"演示数据已灌入：{result.get('records', 0)} 笔明细（{result.get('months', 0)} 个月）"
-        f" + {result.get('receipts', 0)} 张小票记录，并布置了含预警/超支演示点的预算。"
-        f"<br>请到「明细管理」「统计图表」「预算中心」查看效果。"
-        f"{f'<br>{notice}' if notice else ''}",
+        f"演示账本已就绪，共 {result.get('records', 0)} 笔明细（{result.get('months', 0)} 个月）。",
         kind="ok",
+    ) + preview_demo_data()
+
+
+def preview_demo_data() -> str:
+    try:
+        preview = api.demo_preview()
+    except api.ApiError as exc:
+        return c.tip(f"演示账本读取失败：{escape(exc.message)}", kind="error")
+
+    totals = preview.get("monthly_totals") or []
+    if not totals:
+        return c.empty_state("演示账本为空", "点击「一键灌入演示数据」加载样例。")
+    months = [
+        (escape(row["month"]), c.format_yuan(row["total"]), "")
+        for row in totals
+    ]
+    records = "".join(
+        f"<li>{escape(row['date'])} · {escape(row['merchant'] or row['category'])}"
+        f" · {c.format_yuan(row['amount'])}</li>"
+        for row in preview["recent_records"]
+    )
+    budgets = [
+        {**item, "category": escape(item["category"] or ""), "used": item["spent"], "amount": item["limit"]}
+        for item in preview["budgets"]
+    ]
+    return (
+        c.section_head("分月支出", "") + c.metric_cards(months)
+        + c.section_head("最近演示明细", "") + f"<ul>{records}</ul>"
+        + c.section_head("演示预算", escape(preview["budget_month"])) + c.budget_progress(budgets)
     )
 
 
@@ -66,20 +88,14 @@ def reset_demo_data(confirm: bool):
     if not confirm:
         return c.tip("清空不可恢复：请先勾选「我确认清空演示数据」。", kind="warn"), False
 
-    notice = ""
     try:
         result = api.demo_reset()
     except api.ApiError as exc:
-        if api.should_fallback(exc):
-            result = mock.demo_reset()
-            notice = mock.NOTICE
-        else:
-            return c.tip(f"清空失败：{exc.message}", kind="error"), False
+        return c.tip(f"清空失败：{escape(exc.message)}", kind="error"), False
 
     return (
         c.tip(
-            f"已清空：{result.get('deleted_records', 0)} 笔演示明细、{result.get('deleted_budgets', 0)} 条演示预算。"
-            f"{f'<br>{notice}' if notice else ''}",
+            f"已清空：{result.get('deleted_records', 0)} 笔演示明细、{result.get('deleted_budgets', 0)} 条演示预算。",
             kind="ok",
         ),
         False,
@@ -118,7 +134,8 @@ def build_demo_tab() -> dict:
     with gr.Row(elem_classes=["fa-toolbar"]):
         load_btn = gr.Button("一键灌入演示数据", variant="primary", scale=2)
         reset_btn = gr.Button("清空演示数据", variant="stop", scale=1)
-        replay_btn = gr.Button("重播横幅", variant="secondary", scale=1)
+        replay_btn = gr.Button("重播个人提醒", variant="secondary", scale=1)
+        preview_btn = gr.Button("查看演示账本", variant="secondary", scale=1)
         health_btn = gr.Button("检查后端连通性", variant="secondary", scale=1)
 
     confirm_reset = gr.Checkbox(label="我确认清空演示数据（不可恢复）", value=False)
@@ -126,22 +143,20 @@ def build_demo_tab() -> dict:
     result_area = gr.HTML(
         c.empty_state(
             "尚未执行操作",
-            "加载后到「明细」「统计」「预算」页查看效果；清空会删除演示数据与演示预算。",
+            "加载后可在这里查看演示明细、分月统计和预算。",
         )
     )
 
     gr.HTML(
-        c.tip(
-            f"当前后端地址：{API_BASE_URL}　（环境变量 API_BASE_URL 可覆盖）"
-            "　演示数据覆盖 8 类并埋设娱乐超支演示点，便于展示预算预警三态。"
-        )
+        c.tip(f"当前后端地址：{API_BASE_URL}　（环境变量 API_BASE_URL 可覆盖）")
     )
 
     # ---------------- 事件绑定 ----------------
     health_btn.click(check_backend, outputs=result_area)
+    preview_btn.click(preview_demo_data, outputs=result_area)
     replay_event = replay_btn.click(replay_banner, inputs=None, outputs=result_area)
-    load_event = load_btn.click(load_demo_data, inputs=None, outputs=result_area)
-    reset_event = reset_btn.click(
+    load_btn.click(load_demo_data, inputs=None, outputs=result_area)
+    reset_btn.click(
         reset_demo_data,
         inputs=[confirm_reset],
         outputs=[result_area, confirm_reset],
@@ -149,8 +164,6 @@ def build_demo_tab() -> dict:
 
     return {
         "load_btn": load_btn,
-        "load_event": load_event,
-        "reset_event": reset_event,
         "replay_event": replay_event,
         "health_btn": health_btn,
         "confirm_reset": confirm_reset,
