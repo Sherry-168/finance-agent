@@ -37,11 +37,10 @@ SQLite，文件 `data/finance.db`（Docker 挂载卷持久化）。完整 DDL �
 | raw_text     | TEXT       | 用户原始输入 / OCR 原文                              |
 | note         | TEXT       | 备注                                           |
 | confirmed    | INTEGER    | 0 草稿 / 1 已确认，默认 0                            |
-| confirm_key  | TEXT       | 幂等确认键（客户端生成、重试复用），可空                    |
 | created_at   | TEXT       | 记账时间                                         |
 
-索引：`(user_id, occurred_at)`、`(user_id, category)`、
-`(user_id, confirm_key)` 唯一（部分索引，仅约束非空键，见 §7）。
+索引：`(user_id, occurred_at)`、`(user_id, category)`。
+幂等确认凭据独立存于 `draft_confirmations` 表（见 §7），不占用 records 列。
 
 ### categories（类别，8 类）
 
@@ -204,23 +203,25 @@ DAO 内部一律「分」。后端在出入参边界调用上述两个函数即�
 
 ---
 
-## 7. 确认键幂等与版本迁移（第三周新增）
+## 7. 幂等确认与账本隔离（第三周新增）
 
-### 确认键（confirm_key）
+### 幂等确认（confirm_once，与史雅萱方案对齐）
 
-- `records.confirm_key` 是客户端生成的一次性幂等键，用于「服务端已写入、客户端未收到响应」的重试场景。
-- 唯一约束 `UNIQUE(user_id, confirm_key)`（部分索引，仅约束非空键）——「按账本限定的确认键唯一」。
-- `dao.add_record(..., confirm_key=key)` 语义：
-  - **同键同内容** → 返回已有记录 id（重试不重复入账）；
-  - **同键不同内容** → 抛 `dao.ConfirmKeyConflict`（后端据此返回「冲突」）。
-- 不带 confirm_key 的普通记录不受唯一约束，因此**同日、同商户、同金额的两笔真实消费可分别入账**。
+幂等确认由 `db/dao.py` 的 `confirm_once(conn, record, user_id, draft_id)` 承担
+（史雅萱在 main 实现，接入 `app/services/draft.py` 草稿确认流程）：
 
-### 版本迁移（migrate）
+- 以 `draft_id` 为幂等键，`payload_hash`（record 序列化后的 sha256）做内容指纹，凭据存于 `draft_confirmations` 表；
+- **同 draft_id 同内容** → 返回原记录 id（`is_new=False`），重试不重复入账；
+- **同 draft_id 不同内容** → 抛 `ValueError`（草稿已确认，修改请走流水明细）；
+- **记录已删除后迟到重试** → 抛 `ValueError`（不重新记入）；
+- 写入与凭据落在同一事务（`BEGIN IMMEDIATE` 先取写锁），并发重试安全。
 
-- 用 `PRAGMA user_version` 标记 schema 版本：`1` 初始、`2` 增加 `confirm_key`。
-- `dao.migrate(conn)` 幂等升级：`ALTER TABLE records ADD COLUMN confirm_key` + 建唯一索引。
-- 迁移前后做一致性快照校验（流水条数、金额合计、预算条数必须一致），不一致直接抛错。
-- `init_db()` 已内置调用 `migrate()`，旧库首次启动自动升级。
+> 早期 `confirm_key` 草案（records 加列 + 唯一索引）在合并 main 时已被本方案取代，代码已回退。
+
+### 账本隔离（DEMO_LEDGER）
+
+- `user_id` 即账本：个人账本 `demo_user`（`DEFAULT_USER`）、演示账本 `demo_ledger`（`DEMO_LEDGER`）。
+- `demo/reset` 只清演示账本，个人流水、预算、提醒保留。
 
 ---
 

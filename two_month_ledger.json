@@ -1,0 +1,399 @@
+{
+  "name": "固定日期双月账本（江为交接）",
+  "purpose": "供蔡适伶的归因算法、史雅萱的分析接口、李语琛的分析意图、林丹苗的对比页共用；日期固定，预期值可手算",
+  "status": "交接物已就绪，手算预期已自洽；待四人创新功能落地后补三层对比测试（统计函数/HTTP接口/页面）",
+  "unit": "amount_cents（分），对外展示时除以 100",
+  "user_id": "fixture_user",
+  "cases": [
+    {
+      "id": "growth",
+      "title": "增长：计数贡献 + 单价贡献（计划指定口径）",
+      "category": "餐饮",
+      "current": {
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "label": "2026-11"
+      },
+      "base": {
+        "start": "2026-10-01",
+        "end": "2026-10-31",
+        "label": "2026-10"
+      },
+      "records": [
+        {
+          "merchant": "食堂",
+          "amount_cents": 2000,
+          "occurred_at": "2026-10-03"
+        },
+        {
+          "merchant": "食堂",
+          "amount_cents": 2000,
+          "occurred_at": "2026-10-05"
+        },
+        {
+          "merchant": "食堂",
+          "amount_cents": 2000,
+          "occurred_at": "2026-10-07"
+        },
+        {
+          "merchant": "食堂",
+          "amount_cents": 2000,
+          "occurred_at": "2026-10-09"
+        },
+        {
+          "merchant": "食堂",
+          "amount_cents": 2000,
+          "occurred_at": "2026-10-11"
+        },
+        {
+          "merchant": "面馆",
+          "amount_cents": 2000,
+          "occurred_at": "2026-10-13"
+        },
+        {
+          "merchant": "面馆",
+          "amount_cents": 2000,
+          "occurred_at": "2026-10-15"
+        },
+        {
+          "merchant": "面馆",
+          "amount_cents": 2000,
+          "occurred_at": "2026-10-17"
+        },
+        {
+          "merchant": "面馆",
+          "amount_cents": 2000,
+          "occurred_at": "2026-10-19"
+        },
+        {
+          "merchant": "面馆",
+          "amount_cents": 2000,
+          "occurred_at": "2026-10-21"
+        },
+        {
+          "merchant": "食堂",
+          "amount_cents": 2500,
+          "occurred_at": "2026-11-03"
+        },
+        {
+          "merchant": "食堂",
+          "amount_cents": 2500,
+          "occurred_at": "2026-11-05"
+        },
+        {
+          "merchant": "食堂",
+          "amount_cents": 2500,
+          "occurred_at": "2026-11-07"
+        },
+        {
+          "merchant": "食堂",
+          "amount_cents": 2500,
+          "occurred_at": "2026-11-09"
+        },
+        {
+          "merchant": "食堂",
+          "amount_cents": 2500,
+          "occurred_at": "2026-11-11"
+        },
+        {
+          "merchant": "食堂",
+          "amount_cents": 2500,
+          "occurred_at": "2026-11-13"
+        },
+        {
+          "merchant": "面馆",
+          "amount_cents": 2500,
+          "occurred_at": "2026-11-15"
+        },
+        {
+          "merchant": "面馆",
+          "amount_cents": 2500,
+          "occurred_at": "2026-11-17"
+        },
+        {
+          "merchant": "面馆",
+          "amount_cents": 2500,
+          "occurred_at": "2026-11-19"
+        },
+        {
+          "merchant": "面馆",
+          "amount_cents": 2500,
+          "occurred_at": "2026-11-21"
+        },
+        {
+          "merchant": "咖啡店",
+          "amount_cents": 2500,
+          "occurred_at": "2026-11-23"
+        },
+        {
+          "merchant": "咖啡店",
+          "amount_cents": 2500,
+          "occurred_at": "2026-11-25"
+        }
+      ],
+      "expected": {
+        "base_count": 10,
+        "base_total_cents": 20000,
+        "base_avg_cents": 2000,
+        "current_count": 12,
+        "current_total_cents": 30000,
+        "current_avg_cents": 2500,
+        "delta_cents": 10000,
+        "count_contribution_cents": 4000,
+        "price_contribution_cents": 6000,
+        "merchant_deltas_cents": {
+          "食堂": 5000,
+          "面馆": 0,
+          "咖啡店": 5000
+        },
+        "merchant_delta_sum_cents": 10000,
+        "note": "食堂本期6笔×25=150 vs 基期5笔×20=100 → +50；面馆本期6×25=150 vs 基期5×20=100 → +50；咖啡店新增2×25=50。合计 +100"
+      }
+    },
+    {
+      "id": "decline",
+      "title": "下降：净减少，贡献也为负",
+      "category": "娱乐",
+      "current": {
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "label": "2026-11"
+      },
+      "base": {
+        "start": "2026-10-01",
+        "end": "2026-10-31",
+        "label": "2026-10"
+      },
+      "records": [
+        {
+          "merchant": "影院",
+          "amount_cents": 6000,
+          "occurred_at": "2026-10-04"
+        },
+        {
+          "merchant": "影院",
+          "amount_cents": 6000,
+          "occurred_at": "2026-10-18"
+        },
+        {
+          "merchant": "桌游吧",
+          "amount_cents": 4000,
+          "occurred_at": "2026-10-20"
+        },
+        {
+          "merchant": "影院",
+          "amount_cents": 5000,
+          "occurred_at": "2026-11-06"
+        }
+      ],
+      "expected": {
+        "base_count": 3,
+        "base_total_cents": 16000,
+        "base_avg_cents": null,
+        "current_count": 1,
+        "current_total_cents": 5000,
+        "current_avg_cents": 5000,
+        "delta_cents": -11000,
+        "count_contribution_cents": null,
+        "price_contribution_cents": null,
+        "note": "手算：次数贡献=(1-3)×(16000/3)=-10666.67；单价贡献=1×(5000-16000/3)=-333.33；合计-11000（展示时尾差归入后一项）",
+        "merchant_deltas_cents": {
+          "影院": -7000,
+          "桌游吧": -4000
+        },
+        "merchant_delta_sum_cents": -11000,
+        "base_avg_cents_exact": "16000/3"
+      }
+    },
+    {
+      "id": "new_merchant",
+      "title": "新增商户：上期没有的商户，全额计入增长",
+      "category": "购物",
+      "current": {
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "label": "2026-11"
+      },
+      "base": {
+        "start": "2026-10-01",
+        "end": "2026-10-31",
+        "label": "2026-10"
+      },
+      "records": [
+        {
+          "merchant": "超市",
+          "amount_cents": 3000,
+          "occurred_at": "2026-10-10"
+        },
+        {
+          "merchant": "超市",
+          "amount_cents": 3000,
+          "occurred_at": "2026-11-10"
+        },
+        {
+          "merchant": "新店",
+          "amount_cents": 8000,
+          "occurred_at": "2026-11-20"
+        }
+      ],
+      "expected": {
+        "base_count": 1,
+        "base_total_cents": 3000,
+        "current_count": 2,
+        "current_total_cents": 11000,
+        "delta_cents": 8000,
+        "merchant_deltas_cents": {
+          "超市": 0,
+          "新店": 8000
+        },
+        "merchant_delta_sum_cents": 8000
+      }
+    },
+    {
+      "id": "zero_base",
+      "title": "零基期：上月无消费，不计算增长率",
+      "category": "交通",
+      "current": {
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "label": "2026-11"
+      },
+      "base": {
+        "start": "2026-10-01",
+        "end": "2026-10-31",
+        "label": "2026-10"
+      },
+      "records": [
+        {
+          "merchant": "地铁",
+          "amount_cents": 400,
+          "occurred_at": "2026-11-09"
+        },
+        {
+          "merchant": "打车",
+          "amount_cents": 3200,
+          "occurred_at": "2026-11-15"
+        }
+      ],
+      "expected": {
+        "base_count": 0,
+        "base_total_cents": 0,
+        "base_avg_cents": null,
+        "current_count": 2,
+        "current_total_cents": 3600,
+        "delta_cents": 3600,
+        "growth_rate": null,
+        "count_contribution_cents": null,
+        "price_contribution_cents": null,
+        "note": "基期无消费：展示新增实际金额 36 元，跳过依赖基期均价的分解，不计算增长率",
+        "merchant_deltas_cents": {
+          "地铁": 400,
+          "打车": 3200
+        },
+        "merchant_delta_sum_cents": 3600
+      }
+    },
+    {
+      "id": "different_days",
+      "title": "月份天数不同：同期比较取相同可用天数",
+      "category": "餐饮",
+      "current": {
+        "start": "2026-11-01",
+        "end": "2026-11-28",
+        "label": "2026-11-01~28"
+      },
+      "base": {
+        "start": "2026-10-01",
+        "end": "2026-10-28",
+        "label": "2026-10-01~28"
+      },
+      "records": [
+        {
+          "merchant": "食堂",
+          "amount_cents": 1000,
+          "occurred_at": "2026-10-05"
+        },
+        {
+          "merchant": "食堂",
+          "amount_cents": 1000,
+          "occurred_at": "2026-10-29"
+        },
+        {
+          "merchant": "食堂",
+          "amount_cents": 1000,
+          "occurred_at": "2026-10-31"
+        },
+        {
+          "merchant": "食堂",
+          "amount_cents": 1500,
+          "occurred_at": "2026-11-05"
+        },
+        {
+          "merchant": "食堂",
+          "amount_cents": 1500,
+          "occurred_at": "2026-11-29"
+        },
+        {
+          "merchant": "食堂",
+          "amount_cents": 1500,
+          "occurred_at": "2026-11-30"
+        }
+      ],
+      "expected": {
+        "base_count": 1,
+        "base_total_cents": 1000,
+        "current_count": 1,
+        "current_total_cents": 1500,
+        "delta_cents": 500,
+        "note": "10 月 29/31 与 11 月 29/30 落在对比区间外，都必须被排除；实际比较天数同为 28 天",
+        "merchant_deltas_cents": {
+          "食堂": 500
+        },
+        "merchant_delta_sum_cents": 500
+      }
+    },
+    {
+      "id": "cross_year",
+      "title": "跨年：2026-01 对比 2025-12",
+      "category": "餐饮",
+      "current": {
+        "start": "2026-01-01",
+        "end": "2026-01-31",
+        "label": "2026-01"
+      },
+      "base": {
+        "start": "2025-12-01",
+        "end": "2025-12-31",
+        "label": "2025-12"
+      },
+      "records": [
+        {
+          "merchant": "年夜饭",
+          "amount_cents": 2000,
+          "occurred_at": "2025-12-25"
+        },
+        {
+          "merchant": "年夜饭",
+          "amount_cents": 5000,
+          "occurred_at": "2026-01-01"
+        },
+        {
+          "merchant": "年夜饭",
+          "amount_cents": 3000,
+          "occurred_at": "2026-01-20"
+        }
+      ],
+      "expected": {
+        "base_count": 1,
+        "base_total_cents": 2000,
+        "current_count": 2,
+        "current_total_cents": 8000,
+        "delta_cents": 6000,
+        "merchant_deltas_cents": {
+          "年夜饭": 6000
+        },
+        "merchant_delta_sum_cents": 6000
+      }
+    }
+  ]
+}

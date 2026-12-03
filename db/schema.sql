@@ -6,6 +6,15 @@
 
 PRAGMA foreign_keys = ON;
 
+-- 确认凭据独立于流水，用户删除流水后，迟到的重试也不能把它重新记入。
+CREATE TABLE IF NOT EXISTS draft_confirmations (
+    user_id TEXT NOT NULL,
+    draft_id TEXT NOT NULL,
+    payload_hash TEXT NOT NULL,
+    record_id INTEGER NOT NULL,
+    PRIMARY KEY (user_id, draft_id)
+);
+
 -- 消费记录表（核心表）
 CREATE TABLE IF NOT EXISTS records (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -18,19 +27,11 @@ CREATE TABLE IF NOT EXISTS records (
     raw_text    TEXT,                                        -- 用户原始输入 / OCR 原文
     note        TEXT,
     confirmed   INTEGER NOT NULL DEFAULT 0,                  -- 0 草稿 1 已确认
-    confirm_key TEXT,                                        -- 幂等确认键（客户端生成，重试复用）
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_records_time ON records(user_id, occurred_at);
 CREATE INDEX IF NOT EXISTS idx_records_cat  ON records(user_id, category);
-
--- 确认键唯一索引（idx_records_confirm）由 dao.migrate() 统一创建：
--- 旧库需要先 ALTER TABLE 加 confirm_key 列再建索引，若直接写在本文件，
--- 旧库升级时执行 CREATE INDEX 会因列尚不存在而报错（详见 db/dao.py migrate）。
--- 语义：同一账本(user_id)内同 confirm_key 只允许一条，用于幂等重试；
--- 部分索引仅约束非空 confirm_key，无确认键的普通记录不受影响，
--- 因此「同日、同商户、同金额」的两笔真实消费仍可分别入账。
 
 -- 类别表（8 类，keywords 供规则分类兜底）
 CREATE TABLE IF NOT EXISTS categories (
