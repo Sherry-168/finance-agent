@@ -63,13 +63,15 @@
     },
     "confidence": 0.95,
     "missing_fields": [],
-    "clarify_question": null
+    "clarify_question": null,
+    "parser_engine": "rules"
 } }
 ```
 
 约定：
 
 - `clarify_question` 非空时，前端**只渲染 AI 反问气泡，不渲染确认卡**；用户补充后携带同一 `session_id` 继续请求，槽位齐全时该字段返回 `null` 并给出草稿。
+- `parser_engine` 为本轮实际采用的解析引擎，取值 `rules`、`dify` 或 `openai`。本轮使用规则兜底时返回 `rules`。
 - `missing_fields` 取值集合：`amount` / `category` / `occurred_at`（可扩展 `merchant`、`note`）。
 - `confidence` 为 0~1 浮点数，前端展示为百分比。
 - `draft_id` 用于确认入库时回溯草稿。
@@ -298,22 +300,24 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 **POST** `/demo/load`
 
 ```json
-{ "code": 0, "message": "ok", "data": { "records": 60, "months": 2, "receipts": 3 } }
+{ "code": 0, "message": "ok", "data": { "records": 60, "months": 2, "receipts": 0 } }
 ```
 
 **POST** `/demo/reset`
 
-仅删除当前用户 `source=demo` 的流水，以及由演示加载新建、尚未被用户保存接管的预算。
-`/demo/load` 不覆盖已有预算；用户保存演示预算（即使金额不变）后，该预算归用户所有，重置时保留。
-只删除关联演示流水或演示自有预算的提醒，个人流水、预算和提醒保持不变。
-历史版本没有所有权标记的预算不推测归属，保守保留。
+仅清空独立 `demo_ledger` 中的流水、预算与提醒。个人账本不受加载和重置影响；旧版本写入个人账本的数据保守保留。
 
 ```json
 { "code": 0, "message": "ok", "data": {
-    "deleted_records": 60, "deleted_budgets": 3, "deleted_notifications": 2 } }
+    "deleted_records": 60, "deleted_budgets": 4, "deleted_notifications": 2 } }
 ```
 
 > `deleted_notifications`：只统计已删除的演示所属提醒；个人提醒及已读状态保留。
+加载和重置使用独立的 `demo_ledger`。旧版本已经写入个人账本的流水及预算会保留。
+
+**GET** `/demo/preview`
+
+返回演示账本的 `monthly_totals`、最近十笔 `recent_records`、`budget_month` 和 `budgets`，金额单位为元。预算按样例的最近一个月展示，包含使用量、额度及提醒。
 
 ## 8. 健康检查 `【已实现】`
 
@@ -341,7 +345,7 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 | `GET /budgets/alerts` | 已实现 | **算**出来的实时使用率（进度条用），状态由后端判定（0.8 预警 / 1.0 超支） |
 | `GET /categories` | 已实现 | 直接读词典文件，不受库状态影响 |
 | `POST /demo/load` | 已实现 | 幂等：已有演示数据不重复导入；同时布置 4 条演示预算 |
-| `POST /demo/reset` | 已实现 | 清空该用户流水、预算**与提醒**，返回三项删除条数 |
+| `POST /demo/reset` | 已实现 | 清空演示账本的流水、预算与提醒，返回三项删除条数 |
 | `POST /records/ocr` | 已实现 | 视觉模型 / Dify 多模态 → 多笔 `drafts[]`；未配置返回 2002 |
 | `GET /alerts` | 已实现 | **读** notifications 表（横幅数据源），拉取时事件驱动补扫 |
 | `POST /alerts/{id}/read` | 已实现 | 关闭单条横幅；重复扫描不会把它刷回未读 |

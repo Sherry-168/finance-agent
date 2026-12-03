@@ -140,6 +140,7 @@ def build_draft(
 
     pending = _pending_fields(conn, session_id)
     fields = parse_text(content)
+    parser_engine = fields.get("_parser_engine")
 
     if fields.get("_unsupported"):
         _forget(conn, session_id)
@@ -149,6 +150,7 @@ def build_draft(
             "missing_fields": [],
             "clarify_question": "目前只支持记录支出，收入、退款和账户转存不会记为消费。请重新输入一笔支出。",
             "action": "reject",
+            "parser_engine": parser_engine,
         }
 
     if pending is not None:
@@ -164,6 +166,7 @@ def build_draft(
                 continue
             merged[key] = value
         data = build_draft_from_fields(merged, confidence=0.78)
+        data["parser_engine"] = parser_engine
         if data["missing_fields"]:
             data["action"] = "clarify"
             _remember(conn, session_id, merged)
@@ -177,6 +180,7 @@ def build_draft(
         return data
 
     data = build_draft_from_fields(fields)
+    data["parser_engine"] = parser_engine
     if data["missing_fields"]:
         data["action"] = "clarify"
         _remember(conn, session_id, data["fields"])

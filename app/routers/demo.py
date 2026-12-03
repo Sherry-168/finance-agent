@@ -7,18 +7,17 @@
 from __future__ import annotations
 
 import csv
-import datetime as dt
-import json
 from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from app.core.config import DEFAULT_USER_ID, PROJECT_ROOT
+from app.core.config import PROJECT_ROOT
 from app.core.db import get_db
 from app.core.response import ApiError, NOT_FOUND, ok
 from db import dao
+from logic.budget import remind_text
 from logic.classify import classify
-from logic.money import yuan_to_cents
+from logic.money import cents_to_yuan, yuan_to_cents
 
 router = APIRouter(prefix="/demo", tags=["demo"])
 
@@ -26,11 +25,11 @@ SAMPLE_CSV = PROJECT_ROOT / "demo_bills.csv"
 LEGACY_SAMPLE_CSV = PROJECT_ROOT / "data" / "sample_transactions.csv"
 
 # 演示预算：刻意覆盖 normal / warning / over 三态，方便答辩展示预警效果
-_DEMO_BUDGETS: list[tuple[str | None, int]] = [
-    (None, 4000),
-    ("餐饮", 1200),
-    ("交通", 500),
-    ("娱乐", 100),
+_DEMO_BUDGETS = [
+    (None, 400_000),
+    ("餐饮", 120_000),
+    ("交通", 50_000),
+    ("娱乐", 10_000),
 ]
 
 
@@ -62,38 +61,16 @@ def _read_sample_rows() -> list[dict[str, Any]]:
     return records
 
 
-def _seed_budgets(conn, month: str) -> None:
-    """Only create missing budgets; track ownership without replacing user values."""
-    with conn:
-        for category, amount in _DEMO_BUDGETS:
-            result = conn.execute(
-                """INSERT OR IGNORE INTO budgets (user_id,category,month,amount_cents)
-                   VALUES (?,?,?,?)""", (DEFAULT_USER_ID, category or "", month, amount * 100),
-            )
-            if result.rowcount:
-                conn.execute("INSERT INTO demo_budget_ownership (budget_id) VALUES (?)", (result.lastrowid,))
-
-
 @router.post("/load", summary="灌入演示数据")
 def load_demo(conn: Any = Depends(get_db)) -> dict[str, Any]:
     """导入示例账单并布置预算；已导入过则幂等返回，不重复堆数据。"""
-    existing = [
-        record
-        for record in dao.query_records(conn, user_id=DEFAULT_USER_ID)
-        if record["source"] == "demo"
-    ]
-    if existing:
-        return ok(
-            {
-                "records": len(existing),
-                "months": len({record["occurred_at"][:7] for record in existing}),
-                "receipts": 0,
-            }
-        )
-
-    records = _read_sample_rows()
-    dao.add_records(conn, records, user_id=DEFAULT_USER_ID, confirmed=1)
-    _seed_budgets(conn, dt.date.today().strftime("%Y-%m"))
+    if not dao.count_records(conn, user_id=dao.DEMO_LEDGER):
+        records = _read_sample_rows()
+        if not records:
+            raise ApiError(NOT_FOUND, "示例账单为空")
+        month = max(row["occurred_at"][:7] for row in records)
+        dao.seed_demo_ledger(conn, records, month, _DEMO_BUDGETS)
+    records = dao.query_records(conn, user_id=dao.DEMO_LEDGER)
 
     return ok(
         {
@@ -106,40 +83,35 @@ def load_demo(conn: Any = Depends(get_db)) -> dict[str, Any]:
 
 @router.post("/reset", summary="清空演示数据")
 def reset_demo(conn: Any = Depends(get_db)) -> dict[str, Any]:
-    """Remove only demo-owned data; preserve personal records, budgets and alerts."""
-    with conn:
-        demo_ids = {row["id"] for row in conn.execute(
-            "SELECT id FROM records WHERE user_id=? AND source='demo'", (DEFAULT_USER_ID,))}
-        demo_budgets = {(row["month"], row["category"]) for row in conn.execute(
-            """SELECT b.month,b.category FROM budgets b JOIN demo_budget_ownership d
-               ON d.budget_id=b.id WHERE b.user_id=?""", (DEFAULT_USER_ID,))}
-        deleted_notifications = _clear_demo_notifications(conn, demo_ids, demo_budgets)
-        deleted_records = conn.execute(
-            "DELETE FROM records WHERE user_id=? AND source='demo'", (DEFAULT_USER_ID,)).rowcount
-        deleted_budgets = conn.execute(
-            """DELETE FROM budgets WHERE user_id=? AND id IN
-               (SELECT budget_id FROM demo_budget_ownership)""", (DEFAULT_USER_ID,)).rowcount
-    return ok(
-        {
-            "deleted_records": deleted_records,
-            "deleted_budgets": deleted_budgets,
-            "deleted_notifications": deleted_notifications,
-        }
-    )
+    return ok(dao.reset_demo_ledger(conn))
 
 
-def _clear_demo_notifications(conn, record_ids: set, budget_keys: set) -> int:
-    deleted = 0
-    for row in dao.list_notifications(conn, user_id=DEFAULT_USER_ID):
-        try:
-            data = json.loads(row["data"]) if isinstance(row["data"], str) else row["data"]
-        except (TypeError, ValueError):
-            continue
-        if not isinstance(data, dict):
-            continue
-        demo_anomaly = row["type"] == "anomaly" and data.get("record_id") in record_ids
-        demo_budget = row["type"].startswith("budget_") and (data.get("month"), row["category"] or "") in budget_keys
-        if demo_anomaly or demo_budget:
-            deleted += conn.execute("DELETE FROM notifications WHERE id=? AND user_id=?",
-                                    (row["id"], DEFAULT_USER_ID)).rowcount
-    return deleted
+@router.get("/preview", summary="查看演示账本")
+def preview_demo(conn: Any = Depends(get_db)) -> dict[str, Any]:
+    """在演示入口集中展示分月统计、近期流水和样例预算。"""
+    records = dao.query_records(conn, user_id=dao.DEMO_LEDGER, confirmed=1)
+    totals: dict[str, int] = {}
+    for row in records:
+        month = row["occurred_at"][:7]
+        totals[month] = totals.get(month, 0) + row["amount_cents"]
+    budget_month = max(totals, default=None)
+    budgets = dao.budget_alerts(conn, budget_month, user_id=dao.DEMO_LEDGER) if budget_month else []
+    return ok({
+        "monthly_totals": [
+            {"month": month, "total": float(cents_to_yuan(total))}
+            for month, total in sorted(totals.items(), reverse=True)
+        ],
+        "recent_records": [
+            {"date": row["occurred_at"][:10], "category": row["category"], "merchant": row["merchant"],
+             "amount": float(cents_to_yuan(row["amount_cents"]))}
+            for row in records[:10]
+        ],
+        "budget_month": budget_month,
+        "budgets": [
+            {"category": row["category"], "status": row["status"], "used_ratio": row["used_ratio"],
+             "spent": float(cents_to_yuan(row["spent_cents"])), "limit": float(cents_to_yuan(row["limit_cents"])),
+             "remaining": float(cents_to_yuan(row["remaining_cents"])),
+             "reminder": remind_text(row["category"], row)}
+            for row in budgets
+        ],
+    })

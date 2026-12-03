@@ -82,6 +82,40 @@ def test_demo_reset_preserves_personal_notifications(api, conn):
     assert dao.get_budget(conn, MONTH, "娱乐") == 10000
 
 
+def test_demo_reset_clears_notifications(api, conn):
+    """演示操作隔离个人流水、预算及提醒，并能在重置后重新加载样例。"""
+    api.post("/api/v1/budgets", json={"month": MONTH, "category": "娱乐", "amount": 100})
+    _add(api, 200, "娱乐")
+    api.get("/api/v1/alerts", params={"month": MONTH})  # 生成超支提醒
+    personal_records = dao.query_records(conn)
+    personal_budgets = dao.list_budgets(conn, month=MONTH)
+    personal_notifications = dao.list_notifications(conn)
+    assert personal_notifications
+
+    first_load = api.post("/api/v1/demo/load").json()["data"]
+    assert first_load["records"] > 0
+    assert api.post("/api/v1/demo/load").json()["data"] == first_load
+    preview = api.get("/api/v1/demo/preview").json()["data"]
+    assert len(preview["monthly_totals"]) == first_load["months"]
+    assert len(preview["recent_records"]) == 10
+    assert len(preview["budgets"]) == 4
+    demo_month = preview["budget_month"]
+    dao.set_budget(conn, demo_month, 1, user_id=dao.DEMO_LEDGER)
+    dao.scan_and_notify(conn, month=demo_month, user_id=dao.DEMO_LEDGER)
+    assert dao.count_unread_notifications(conn, user_id=dao.DEMO_LEDGER)
+
+    body = api.post("/api/v1/demo/reset").json()
+    assert body["code"] == 0
+    assert body["data"]["deleted_records"] == first_load["records"]
+    assert body["data"]["deleted_budgets"] == 4
+    assert body["data"]["deleted_notifications"] >= 1
+    assert dao.list_notifications(conn, user_id=dao.DEMO_LEDGER) == []
+    assert dao.query_records(conn) == personal_records
+    assert dao.list_budgets(conn, month=MONTH) == personal_budgets
+    assert dao.list_notifications(conn) == personal_notifications
+    assert api.get("/api/v1/demo/preview").json()["data"]["monthly_totals"] == []
+    assert api.post("/api/v1/demo/load").json()["data"] == first_load
+
 
 def test_same_category_anomalies_deduped(api, conn):
     """Bug3：同月同类多笔异常消费只应留一条提醒，点已读后不再复活。"""

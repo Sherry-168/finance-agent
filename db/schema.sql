@@ -50,11 +50,6 @@ CREATE TABLE IF NOT EXISTS budgets (
 );
 
 -- 会话表（解析上下文，供澄清反问使用）
--- Only budgets actually created by demo/load are removable by demo/reset.
-CREATE TABLE IF NOT EXISTS demo_budget_ownership (
-    budget_id INTEGER PRIMARY KEY REFERENCES budgets(id) ON DELETE CASCADE
-);
-
 CREATE TABLE IF NOT EXISTS sessions (
     session_id TEXT PRIMARY KEY,
     context    TEXT,                                          -- JSON：待补全的草稿槽位

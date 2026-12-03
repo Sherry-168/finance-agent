@@ -235,18 +235,48 @@ def set_budget(
     user_id: str = DEFAULT_USER,
 ) -> None:
     """设定月度预算。category=None（或空串）表示总额预算。"""
+    with conn:
+        _upsert_budget(conn, month, amount_cents, category, user_id)
+
+
+def _upsert_budget(
+    conn: sqlite3.Connection, month: str, amount_cents: int, category: str | None, user_id: str
+) -> None:
     conn.execute(
         """INSERT INTO budgets (user_id, category, month, amount_cents) VALUES (?, ?, ?, ?)
            ON CONFLICT(user_id, category, month) DO UPDATE SET amount_cents=excluded.amount_cents""",
         (user_id, category or "", month, int(amount_cents)),
     )
-    # A user save adopts this budget, even if the chosen amount is unchanged.
-    conn.execute(
-        """DELETE FROM demo_budget_ownership WHERE budget_id IN
-           (SELECT id FROM budgets WHERE user_id=? AND month=? AND category=?)""",
-        (user_id, month, category or ""),
-    )
-    conn.commit()
+
+
+def seed_demo_ledger(
+    conn: sqlite3.Connection,
+    records: list[dict[str, Any]],
+    month: str,
+    budgets: list[tuple[str | None, int]],
+) -> None:
+    """并发加载时只写入一次，流水与预算在同一事务内完成。"""
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if count_records(conn, user_id=DEMO_LEDGER):
+            return
+        for record in records:
+            _insert_record(conn, record, DEMO_LEDGER, confirmed=1)
+        for category, amount_cents in budgets:
+            _upsert_budget(conn, month, amount_cents, category, DEMO_LEDGER)
+
+
+def reset_demo_ledger(conn: sqlite3.Connection) -> dict[str, int]:
+    """在同一事务内清除演示账本，包含历史提醒。"""
+    with conn:
+        records = conn.execute("DELETE FROM records WHERE user_id = ?", (DEMO_LEDGER,))
+        budgets = conn.execute("DELETE FROM budgets WHERE user_id = ?", (DEMO_LEDGER,))
+        notifications = conn.execute("DELETE FROM notifications WHERE user_id = ?", (DEMO_LEDGER,))
+        return {
+            "deleted_records": records.rowcount,
+            "deleted_budgets": budgets.rowcount,
+            "deleted_notifications": notifications.rowcount,
+        }
 
 
 def get_budget(

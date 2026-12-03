@@ -14,17 +14,19 @@ def test_demo_reset_preserves_manual_records_budgets_and_notifications(api, conn
     loaded = api.post("/api/v1/demo/load").json()
     assert loaded["code"] == 0 and loaded["data"]["records"] > 0
     assert dao.get_budget(conn, month) == 3200
+    assert dao.count_records(conn) == 1
+    assert dao.count_records(conn, user_id=dao.DEMO_LEDGER) == loaded["data"]["records"]
     reset = api.post("/api/v1/demo/reset").json()
     assert reset["code"] == 0
     assert dao.get_record(conn, saved) is not None
     assert dao.count_records(conn) == 1
     assert dao.get_budget(conn, month) == 3200
     assert dao.list_notifications(conn) == original_notifications
-    assert reset["data"]["deleted_budgets"] == 3
+    assert reset["data"]["deleted_budgets"] == 4
     assert api.post("/api/v1/demo/reset").json()["data"]["deleted_records"] == 0
 
 
-def test_user_adopts_demo_budget_before_reset(api, conn):
+def test_personal_budget_saved_after_demo_load_survives_reset(api, conn):
     month = dt.date.today().strftime("%Y-%m")
     api.post("/api/v1/demo/load")
     api.post("/api/v1/budgets", json={"month": month, "category": "娱乐", "amount": 100})
@@ -35,9 +37,9 @@ def test_user_adopts_demo_budget_before_reset(api, conn):
 
 def test_demo_reset_clears_only_demo_anomaly(api, conn):
     api.post("/api/v1/demo/load")
-    demo_id = next(row["id"] for row in dao.query_records(conn) if row["source"] == "demo")
+    demo_id = next(row["id"] for row in dao.query_records(conn, user_id=dao.DEMO_LEDGER) if row["source"] == "demo")
     conn.execute("INSERT INTO notifications (user_id,type,level,title,message,data) VALUES (?,?,?,?,?,?)",
-                 ("demo_user", "anomaly", "danger", "demo", "demo", '{"record_id":' + str(demo_id) + '}'))
+                 (dao.DEMO_LEDGER, "anomaly", "danger", "demo", "demo", '{"record_id":' + str(demo_id) + '}'))
     conn.commit()
     assert api.post("/api/v1/demo/reset").json()["data"]["deleted_notifications"] == 1
     assert dao.list_notifications(conn) == []

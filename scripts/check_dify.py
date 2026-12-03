@@ -74,6 +74,9 @@ def main(argv: list[str] | None = None) -> int:
 
     fields = parse_text(text)
     print(f"✓ 走 parse_text 的最终槽位：{json.dumps(fields, ensure_ascii=False)}")
+    if fields.get("_parser_engine") != "dify":
+        print("✗ 应用未使用 Dify 解析结果，本轮已回退规则或切换到其他引擎")
+        return 1
     if not fields.get("amount"):
         print("! 槽位里没有金额——工作流输出字段名可能不是 amount（允许 amount/date/description 别名）")
         return 1

@@ -1,7 +1,7 @@
 # 记账助手 · 一键启动
 #   docker compose up --build
 #   前端 http://localhost:7860   后端 http://localhost:8000/api/v1/health   接口文档 /docs
-# 停止：docker compose down      连数据一起清空：docker compose down -v
+# 停止：docker compose down（保留宿主机数据）
 #
 # 数据持久化：宿主机 ./data ⇄ 容器 /app/data，SQLite 文件为 /app/data/finance.db，
 # 容器重建 / 升级镜像都不会丢；data/sample_transactions.csv 也在这里，/demo/load 直接可用。
@@ -24,41 +24,44 @@ services:
     container_name: finance-agent-backend
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
-      # 容器内路径与外网端口都在此显式声明，避免依赖镜像默认值
       DB_PATH: /app/data/finance.db
-      DEFAULT_USER_ID: ${DEFAULT_USER_ID:-demo_user}
-      LLM_API_KEY: ${LLM_API_KEY:-}
-      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com/v1}
-      LLM_MODEL: ${LLM_MODEL:-deepseek-chat}
-      # 解析后端：openai = 直连模型；dify = 走李语琛的 Dify 工作流（验收项「可切 Dify」）
-      # 注意：设为 dify 却忘了填 DIFY_API_KEY 时后端会自动回退 openai，不会启动失败
-      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
-      DIFY_API_KEY: ${DIFY_API_KEY:-}
-      DIFY_BASE_URL: ${DIFY_BASE_URL:-https://api.dify.ai/v1}
-      DIFY_INPUT_KEY: ${DIFY_INPUT_KEY:-user_input}
-      # 语音转文字：云端 API（auto / agent / mock），镜像内绝不含本地模型
-      ASR_PROVIDER: ${ASR_PROVIDER:-auto}
-      ASR_API_KEY: ${ASR_API_KEY:-}
-      ASR_BASE_URL: ${ASR_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
-      ASR_MODEL: ${ASR_MODEL:-glm-asr}
-      # openai=/audio/transcriptions（智谱）；chat=chat/completions+input_audio（百炼 qwen3-asr-flash）
-      # omni=chat/completions+文字指令+关思考（百炼 qwen3.8-omni-flash 全模态模型）
-      ASR_PROTOCOL: ${ASR_PROTOCOL:-openai}
-      ASR_MOCK_TEXT: ${ASR_MOCK_TEXT:-昨天打车 32 块}
-      # 小票识别：api = 视觉模型（可一次识别多笔）
-      OCR_PROVIDER: ${OCR_PROVIDER:-local}
-      VISION_API_KEY: ${VISION_API_KEY:-}
-      VISION_BASE_URL: ${VISION_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
-      VISION_MODEL: ${VISION_MODEL:-glm-4v-flash}
-      CORS_ORIGINS: ${CORS_ORIGINS:-*}
-      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
+      API_PREFIX: ${API_PREFIX-/api/v1}
+      # 无值的键由 Compose 从项目环境解析；缺省时交给 app/core/config.py。
+      DEFAULT_USER_ID:
+      LLM_PROVIDER:
+      LLM_API_KEY:
+      LLM_BASE_URL:
+      LLM_MODEL:
+      LLM_TIMEOUT:
+      DIFY_API_KEY:
+      DIFY_BASE_URL:
+      DIFY_INPUT_KEY:
+      DIFY_USER:
+      DIFY_TIMEOUT:
+      DIFY_IMAGE_KEY:
+      ASR_PROVIDER:
+      ASR_API_KEY:
+      ASR_BASE_URL:
+      ASR_MODEL:
+      ASR_PROTOCOL:
+      ASR_AUDIO_STYLE:
+      ASR_INSTRUCTION:
+      ASR_LANGUAGE:
+      ASR_TIMEOUT:
+      ASR_MOCK_TEXT:
+      OCR_PROVIDER:
+      VISION_API_KEY:
+      VISION_BASE_URL:
+      VISION_MODEL:
+      CORS_ORIGINS:
+      MAX_UPLOAD_MB:
       TZ: Asia/Shanghai
     volumes:
       - ./data:/app/data
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:8000' + os.environ['API_PREFIX'] + '/health', timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -69,10 +72,10 @@ services:
     container_name: finance-agent-frontend
     command: ["python", "frontend/app.py"]
     ports:
-      - "7860:7860"
+      - "127.0.0.1:7860:7860"
     environment:
       # 关键：容器内 localhost 指向容器自己，必须用服务名 backend 访问后端
-      API_BASE_URL: http://backend:8000/api/v1
+      API_BASE_URL: http://backend:8000${API_PREFIX-/api/v1}
       FRONTEND_HOST: 0.0.0.0
       FRONTEND_PORT: "7860"
       MOCK_FALLBACK: ${MOCK_FALLBACK:-0}
