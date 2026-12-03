@@ -282,7 +282,7 @@ DATE_PICKER_JS = r"""() => {
     trigger.appendChild(chevron);
     host.appendChild(trigger);
     const pop = document.createElement('div');
-    pop.className = 'fa-date-pop';
+    pop.className = 'fa-date-pop fa-date-pop-' + mode;
     pop.setAttribute('role', 'dialog');
     pop.hidden = true;
     const parts = mode === 'month' ? ['year', 'month'] : ['year', 'month', 'day'];
@@ -349,7 +349,8 @@ DATE_PICKER_JS = r"""() => {
         const r = trigger.getBoundingClientRect();
         pop.hidden = false;
         pop.style.position = 'fixed';
-        pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 280)) + 'px';
+        const popW = pop.offsetWidth || 280;
+        pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - popW - 8)) + 'px';
         pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - 235)) + 'px';
         pop.style.zIndex = '200';
         trigger.setAttribute('aria-expanded', 'true');
@@ -517,9 +518,9 @@ def create_app() -> gr.Blocks:
     with gr.Blocks(title=APP_TITLE, analytics_enabled=False) as demo:
         demo_style_area = gr.HTML("", elem_classes=["fa-demo-style"])
 
-        with gr.Row(equal_height=False, elem_classes=["fa-app-shell"]):
+        with gr.Row(equal_height=False, elem_classes=["fa-app-shell", "ledger-shell"]):
             # ---------------------------------------------------------- 左侧功能栏
-            with gr.Column(scale=0, min_width=232, elem_classes=["fa-sidebar"]):
+            with gr.Column(scale=0, min_width=232, elem_classes=["fa-sidebar", "ledger-side"]):
                 gr.HTML(
                     '<div class="fa-sidebar-brand">'
                     '<div class="fa-sidebar-logo">记</div>'
@@ -549,7 +550,7 @@ def create_app() -> gr.Blocks:
                 )
 
             # ---------------------------------------------------------- 右侧内容区
-            with gr.Column(scale=1, min_width=0, elem_classes=["fa-content-col"]):
+            with gr.Column(scale=1, min_width=0, elem_classes=["fa-content-col", "ledger-main"]):
                 # 视图标题：跨页唯一标题，切页时由 JS 更新，右侧是提醒徽标与演示入口
                 with gr.Row(equal_height=True, elem_classes=["fa-view-head"]):
                     view_head = gr.HTML(
@@ -586,7 +587,7 @@ def create_app() -> gr.Blocks:
                 alert_close_id = gr.Textbox("", visible=False, elem_id="alert-close-id")
                 alert_close_trigger = gr.Button("", visible=False, elem_id="alert-close-trigger")
 
-                with gr.Row(equal_height=True, visible=False) as health_row:
+                with gr.Row(equal_height=True, visible=False, elem_classes=["fa-health-row"]) as health_row:
                     health_html = gr.HTML("")
                     health_retry = gr.Button(
                         "重试连接", variant="secondary", scale=0, size="sm",
@@ -596,11 +597,20 @@ def create_app() -> gr.Blocks:
                 with gr.Tabs(elem_classes=["fa-main-tabs"]) as tabs:
                     with gr.Tab("记账对话", id="tab-chat") as chat_tab_item:
                         chat_handles = build_chat_tab()
-                    with gr.Tab("明细管理", id="tab-records") as records_tab_item:
+                    with gr.Tab(
+                        "明细管理", id="tab-records",
+                        elem_classes=["ledger-page", "ledger-records"],
+                    ) as records_tab_item:
                         records_handles = build_records_tab()
-                    with gr.Tab("统计图表", id="tab-stats") as stats_tab_item:
+                    with gr.Tab(
+                        "统计图表", id="tab-stats",
+                        elem_classes=["ledger-page", "ledger-stats"],
+                    ) as stats_tab_item:
                         stats_handles = build_stats_tab()
-                    with gr.Tab("预算中心", id="tab-budget") as budget_tab_item:
+                    with gr.Tab(
+                        "预算中心", id="tab-budget",
+                        elem_classes=["ledger-page", "ledger-budget"],
+                    ) as budget_tab_item:
                         budget_handles = build_budget_tab()
                     with gr.Tab("演示入口", id="tab-demo") as demo_tab_item:
                         demo_handles = build_demo_tab()
@@ -770,7 +780,11 @@ def create_app() -> gr.Blocks:
                 js=DATE_PICKER_JS, show_progress="hidden",
             )
         # 横幅每次刷新后重新绑定单条关闭按钮
-        for event in (chat_handles["confirm_event"], chat_handles["ocr_confirm_event"]):
+        for event in (
+            chat_handles["confirm_event"],
+            chat_handles["ocr_confirm_event"],
+            chat_handles["ocr_retry_event"],
+        ):
             event.then(fn=None, inputs=None, outputs=None, js=BIND_ALERT_CLOSE_JS)
         demo.load(
             fn=None, inputs=None, outputs=None,
@@ -790,6 +804,7 @@ def create_app() -> gr.Blocks:
         for event in (
             chat_handles["confirm_event"],
             chat_handles["ocr_confirm_event"],
+            chat_handles["ocr_retry_event"],
             budget_handles["save_event"],
             budget_handles["refresh_event"],
         ):
@@ -811,6 +826,14 @@ def create_app() -> gr.Blocks:
 
         wire_demo_ready(demo_handles["load_event"])
         wire_demo_reset(demo_handles["reset_event"])
+
+        # 重播横幅：后端已读重置后，必须同步清空本地已读指纹，否则横幅仍被乐观隐藏。
+        replay_event = demo_handles["replay_event"]
+        replay_event.then(lambda: [], inputs=None, outputs=[dismissed_state])
+        replay_event.then(
+            refresh_shell, inputs=banner_inputs, outputs=shell_outputs,
+            show_progress="hidden",
+        )
 
         quick_demo_event = quick_demo_btn.click(
             demo_load, inputs=None, outputs=[demo_handles["result_area"]],

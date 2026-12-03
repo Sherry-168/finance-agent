@@ -334,9 +334,15 @@ def build_records_tab() -> dict:
     with gr.Row(elem_classes=["fa-toolbar", "fa-records-filter"]):
         start_input = gr.Textbox(label="开始日期", placeholder="2026-11-01", scale=2, elem_classes=["fa-date-input"], elem_id="records-start-input")
         end_input = gr.Textbox(label="结束日期", placeholder="2026-11-30", scale=2, elem_classes=["fa-date-input"], elem_id="records-end-input")
-        category_input = gr.Dropdown(label="类别", choices=[_ALL] + CATEGORIES, value=_ALL, scale=2)
-        page_size_input = gr.Dropdown(label="每页", choices=PAGE_SIZE_CHOICES, value=DEFAULT_PAGE_SIZE, scale=1)
-        search_btn = gr.Button("查询", variant="primary", scale=1)
+        category_input = gr.Dropdown(
+            label="类别", choices=[_ALL] + CATEGORIES, value=_ALL, scale=2,
+            elem_id="records-category-input",
+        )
+        page_size_input = gr.Dropdown(
+            label="每页", choices=PAGE_SIZE_CHOICES, value=DEFAULT_PAGE_SIZE, scale=1,
+            elem_id="records-page-size-input",
+        )
+        search_btn = gr.Button("查询", variant="primary", scale=1, elem_id="records-search-btn")
         reset_btn = gr.Button("重置", variant="secondary", scale=1)
         manage_btn = gr.Button("管理", variant="secondary", scale=1, elem_classes=["fa-manage-btn"])
 

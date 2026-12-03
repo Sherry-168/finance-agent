@@ -142,6 +142,101 @@ def normalize_draft(data: dict | None) -> dict:
     }
 
 
+def _first_number(mapping: dict, *keys: str, default=None):
+    """取第一个合法数值；前端只做展示，不做任何单位换算或算数。"""
+    for key in keys:
+        value = mapping.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return value
+    return default
+
+
+def normalize_analysis(data: dict | None) -> dict:
+    """归一化消费差异分析结果。
+
+    后端契约（待史雅萱落地）：金额一律为「元」，差额与两种贡献由统计层算好，
+    前端只负责展示。兼容 current/baseline 与 period_a/period_b 两种命名，
+    避免在契约微调时把页面打回占位态。
+    """
+    data = data or {}
+    current = data.get("current") or data.get("current_period") or data.get("period_a") or {}
+    baseline = data.get("baseline") or data.get("base_period") or data.get("period_b") or {}
+    if not isinstance(current, dict):
+        current = {}
+    if not isinstance(baseline, dict):
+        baseline = {}
+
+    def period(source: dict) -> dict:
+        return {
+            "start": source.get("start") or source.get("start_date") or "",
+            "end": source.get("end") or source.get("end_date") or "",
+            "total": _first_number(source, "total", "amount", "spent"),
+            "count": _first_number(source, "count", "transactions"),
+            "avg": _first_number(source, "avg", "average", "avg_price"),
+        }
+
+    merchants = []
+    for row in data.get("merchants") or data.get("merchant_contributions") or []:
+        if not isinstance(row, dict):
+            continue
+        merchants.append(
+            {
+                "merchant": row.get("merchant") or row.get("name") or "未知商户",
+                "current": _first_number(row, "current", "current_amount", "this_period"),
+                "baseline": _first_number(row, "baseline", "base_amount", "last_period"),
+                "difference": _first_number(row, "difference", "delta", "diff"),
+                "count": _first_number(row, "count", "transactions"),
+            }
+        )
+
+    evidence = []
+    for row in data.get("evidence") or data.get("records") or []:
+        if not isinstance(row, dict):
+            continue
+        evidence.append(
+            {
+                "id": row.get("id") or row.get("record_id"),
+                "merchant": row.get("merchant") or "未知商户",
+                "occurred_at": row.get("occurred_at") or row.get("date") or "",
+                "amount": _first_number(row, "amount"),
+                "category": row.get("category"),
+                "period": row.get("period") or row.get("period_label") or "",
+            }
+        )
+
+    return {
+        "category": data.get("category") or "全部",
+        "mode": data.get("mode") or "same_period",
+        "month": data.get("month") or "",
+        "as_of": data.get("as_of") or "",
+        "current": period(current),
+        "baseline": period(baseline),
+        "difference": _first_number(data, "difference", "delta", "diff", "total_diff"),
+        "count_contribution": _first_number(data, "count_contribution", "count_effect"),
+        "price_contribution": _first_number(data, "price_contribution", "price_effect"),
+        "merchants": merchants,
+        "evidence": evidence,
+        "note": data.get("note") or data.get("message") or "",
+    }
+
+
+def normalize_agent(data: dict | None) -> dict:
+    """归一化统一 Agent 响应，未知意图一律按只展示 reply 处理。"""
+    data = data or {}
+    draft = data.get("draft")
+    return {
+        "intent": data.get("intent") or "unknown",
+        "reply": data.get("reply") or "",
+        "draft": normalize_draft(draft) if isinstance(draft, dict) else None,
+        "table": data.get("table") or [],
+        "slots": data.get("slots") or {},
+        "alerts": data.get("alerts") or [],
+        "record_id": data.get("record_id"),
+        "analysis": normalize_analysis(data.get("analysis")) if data.get("analysis") else None,
+        "session_id": data.get("session_id"),
+    }
+
+
 def normalize_records_page(data: Any, page: int, size: int) -> dict:
     """归一化分页结果；后端返回裸列表时也兜住。"""
     if isinstance(data, list):
@@ -224,6 +319,52 @@ def ocr_receipt(file_path: str) -> dict:
 def create_record(payload: dict) -> dict:
     """POST /records —— 确认入库。"""
     return request("POST", "/records", json_body=payload) or {}
+
+
+def agent_chat(message: str, session_id: str, auto_commit: bool = False) -> dict:
+    """POST /agent/chat —— 统一对话入口。
+
+    后端判意图，前端只按 intent 渲染。接口未就绪（1002 / 网络失败）时由页面层
+    自行退回旧接口，避免把「后端在线但接口未实现」伪装成业务错误。
+    """
+    data = request(
+        "POST",
+        "/agent/chat",
+        json_body={
+            "message": message,
+            "session_id": session_id,
+            "auto_commit": bool(auto_commit),
+        },
+    )
+    return normalize_agent(data)
+
+
+def analysis_compare(
+    *,
+    category: str | None = None,
+    mode: str = "same_period",
+    month: str = "",
+    as_of: str = "",
+    session_id: str = "",
+    question: str = "",
+) -> dict:
+    """POST /analysis/compare —— 只读双期间消费差异分析。
+
+    接口契约由史雅萱在 api.md 统一；前端约定的最小入参如下：
+    - category：类别名或 null（全部）；
+    - mode：same_period（本月截至今日 vs 上月同期）/ full_month（完整自然月）；
+    - month / as_of：固定日期账本用，缺省由后端按当天计算；
+    - session_id / question：供 Agent 追问沿用上次条件。
+    """
+    payload = {
+        "category": category or None,
+        "mode": mode,
+        "month": month or None,
+        "as_of": as_of or None,
+        "session_id": session_id or None,
+        "question": question or None,
+    }
+    return normalize_analysis(request("POST", "/analysis/compare", json_body=payload))
 
 
 def list_records(
@@ -339,6 +480,11 @@ def alert_read(alert_id: int) -> dict:
 def alert_read_all() -> dict:
     """POST /alerts/read-all —— 全部标记已读。"""
     return request("POST", "/alerts/read-all") or {}
+
+
+def replay_alerts() -> dict:
+    """POST /alerts/replay —— 演示专用：已读提醒重置为未读，让顶部横幅重现。"""
+    return request("POST", "/alerts/replay") or {}
 
 
 def list_categories() -> list[str]:

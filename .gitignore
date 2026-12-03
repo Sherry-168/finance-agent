@@ -235,3 +235,10 @@ Thumbs.db
 # SQLite 数据文件（本地数据不入库）
 *.db
 data/*.db
+
+# 本地 UI 工作产物与重复副本（不入库）
+.screenshots/
+.workbuddy/
+*.err
+*_1.*
+*_1

@@ -4,6 +4,7 @@ Gradio 原生组件对卡片、进度条支持有限，
 按《前端注意事项》第 7 条：复杂结构统一用 gr.HTML + 自定义 CSS（fa-* 类）承载。
 """
 
+import json
 from html import escape
 
 from config import APP_SUBTITLE, APP_TITLE
@@ -408,6 +409,78 @@ def draft_card(draft: dict) -> str:
     """
 
 
+def ocr_edit_card(drafts: list, options: dict | None = None, engine: str = "", edits: dict | None = None) -> str:
+    """小票可编辑草稿说明卡：逐行摘要 + AA / 垫付候选 + 提交状态。
+
+    真正的可编辑表单由 chat_tab 的 gr.Dataframe 承载；这里只做信息层级，
+    不让用户在 HTML 卡片里改值，避免「卡片显示一套、提交另一套」。
+    """
+    if not drafts:
+        return empty_state("尚未识别小票", "上传图片后将自动识别。")
+
+    options = options or {}
+    edits = edits or {}
+    rows = []
+    for index, draft in enumerate(drafts, start=1):
+        fields = draft.get("fields") or {}
+        draft_id = draft.get("draft_id")
+        state = edits.get(draft_id) or {}
+        status = state.get("status") or "pending"
+        record_id = state.get("record_id")
+        badge = {
+            "success": f'<span class="fa-badge is-ok">已入库 #{escape(str(record_id))}</span>',
+            "failed": f'<span class="fa-badge is-over">失败：{escape(str(state.get("error") or "重试"))}</span>',
+        }.get(status, '<span class="fa-badge">待入库</span>')
+        chosen = state.get("option")
+        chosen_text = f' · 已选 {escape(str(chosen))}' if chosen else ""
+        rows.append(
+            '<div class="fa-ocr-row">'
+            f'<span class="fa-ocr-row-idx">{index}. {escape(str(fields.get("merchant") or "商户未识别"))}</span>'
+            f'<span class="fa-ocr-row-val">{format_yuan(fields.get("amount"))}{chosen_text}</span>'
+            f'{badge}</div>'
+        )
+
+    candidate_rows = []
+    for draft_id, candidates in options.items():
+        if not candidates:
+            continue
+        draft = next((d for d in drafts if d.get("draft_id") == draft_id), {})
+        merchant = (draft.get("fields") or {}).get("merchant") or "该笔"
+        items = "".join(
+            '<div class="fa-split-option">'
+            f'<b>{escape(str(item.get("label") or ""))}</b>'
+            f'<span>{escape(str(item.get("meaning") or ""))}</span>'
+            "</div>"
+            for item in candidates
+            if isinstance(item, dict)
+        )
+        candidate_rows.append(
+            '<div class="fa-split-group">'
+            f'<div class="fa-split-title">{escape(str(merchant))} · 金额有歧义，先选记账口径</div>'
+            f"{items}</div>"
+        )
+
+    engine = (engine or "").strip()
+    # 演示引擎必须在界面上显式标注，避免把 mock 结果当成真实识别。
+    demo_badge = (
+        '<span class="fa-badge is-demo">演示识别 · OCR mock</span>' if engine == "mock" else ""
+    )
+    engine_text = f" · 引擎 {escape(engine)}" if engine else ""
+    return (
+        '<div class="fa-draft fa-ocr-card">'
+        f'<div class="fa-draft-head"><span class="fa-draft-head-title">小票草稿（{len(drafts)} 笔）</span>'
+        '<span class="fa-badge is-ok">可逐行修改</span>'
+        f"{demo_badge}</div>"
+        + "".join(rows)
+        + "".join(candidate_rows)
+        + "</div>"
+        + '<div class="fa-tip" style="margin-top:8px">'
+        "在下方表格按草稿 ID 修改金额 / 商户 / 时间 / 类别，再勾选入库；"
+        "部分失败时已成功行会锁定并显示流水号，只重试失败行。"
+        f"{engine_text}</div>"
+    )
+
+
 def created_card(record_id, notice: str = "") -> str:
     """确认入库成功后的提示卡。"""
     text = f"已确认入库：记录 id {record_id}（confirmed=1），可到「明细管理」查看。"
@@ -587,6 +660,157 @@ def dashboard_card(summary: dict, total_budget: dict | None, notice: str = "") -
       {notice_html}
     </div>
     """
+
+
+# ------------------------------------------------------------------ 消费差异分析
+
+
+def _signed_yuan(value) -> str:
+    """只做符号与格式化，不做任何金额计算。"""
+    if not isinstance(value, (int, float)):
+        return "--"
+    sign = "+" if value > 0 else ("-" if value < 0 else "")
+    return f"{sign}{format_yuan(abs(value))}"
+
+
+def _tone(value) -> str:
+    if isinstance(value, (int, float)):
+        return "is-pos" if value > 0 else ("is-neg" if value < 0 else "is-flat")
+    return "is-flat"
+
+
+def analysis_card(analysis: dict) -> str:
+    """双期对比卡：两个区间、差额、次数 / 单价贡献、商户差额。
+
+    所有数字直接取自后端 analysis 响应；正负贡献都展示，负向抵消不隐藏。
+    """
+    if not analysis:
+        return empty_state("还没有分析结果", "问一句「这个月餐饮为什么比上个月花得多」即可生成。")
+
+    current = analysis.get("current") or {}
+    baseline = analysis.get("baseline") or {}
+    mode_label = "整月对比" if analysis.get("mode") == "full_month" else "同期对比"
+    category = analysis.get("category") or "全部"
+
+    def period_html(title: str, data: dict, tone: str) -> str:
+        count = data.get("count")
+        count_text = f"{int(count)} 笔" if isinstance(count, (int, float)) else "-- 笔"
+        avg = data.get("avg")
+        avg_text = f"均价 {format_yuan(avg)}" if avg is not None else ""
+        return (
+            f'<div class="fa-analysis-period {tone}">'
+            f'<span class="fa-analysis-period-label">{title}</span>'
+            f'<b>{format_yuan(data.get("total"))}</b>'
+            f'<span>{data.get("start") or "--"} ~ {data.get("end") or "--"}</span>'
+            f'<span>{count_text}{" · " + avg_text if avg_text else ""}</span>'
+            "</div>"
+        )
+
+    merchants = analysis.get("merchants") or []
+    merchant_rows = []
+    for row in merchants:
+        diff = row.get("difference")
+        name = escape(str(row.get("merchant") or "未知商户"))
+        merchant_rows.append(
+            '<button type="button" class="fa-analysis-merchant" '
+            f'data-merchant="{name}" '
+            "onclick=\"var i=document.getElementById('analysis-merchant-id');"
+            "var t=document.getElementById('analysis-merchant-trigger');"
+            "if(i){var f=i.querySelector('textarea,input')||i;f.value=this.dataset.merchant;"
+            "f.dispatchEvent(new Event('input',{bubbles:true}));}"
+            "if(t){(t.querySelector('button')||t).click();}\">"
+            f'<span>{name}</span>'
+            f'<span class="fa-analysis-mini">{format_yuan(row.get("baseline"))} → {format_yuan(row.get("current"))}</span>'
+            f'<b class="{_tone(diff)}">{_signed_yuan(diff)}</b>'
+            "</button>"
+        )
+    merchant_body = "".join(merchant_rows) or '<div class="fa-analysis-empty">暂无商户差额</div>'
+
+    note = analysis.get("note") or ""
+    note_html = f'<div class="fa-tip" style="margin-top:8px">{escape(note)}</div>' if note else ""
+    return (
+        '<div class="fa-analysis-card">'
+        '<div class="fa-analysis-head">'
+        '<span class="fa-section-title">消费差异分析</span>'
+        f'<span class="fa-badge">{escape(str(category))} · {mode_label}</span></div>'
+        '<div class="fa-analysis-periods">'
+        f'{period_html("本期", current, "is-current")}'
+        f'{period_html("基期", baseline, "is-baseline")}'
+        "</div>"
+        '<div class="fa-analysis-metrics">'
+        f'<div class="fa-analysis-metric"><span>支出差额</span><b class="{_tone(analysis.get("difference"))}">{_signed_yuan(analysis.get("difference"))}</b></div>'
+        f'<div class="fa-analysis-metric"><span>次数贡献</span><b class="{_tone(analysis.get("count_contribution"))}">{_signed_yuan(analysis.get("count_contribution"))}</b></div>'
+        f'<div class="fa-analysis-metric"><span>单价贡献</span><b class="{_tone(analysis.get("price_contribution"))}">{_signed_yuan(analysis.get("price_contribution"))}</b></div>'
+        "</div>"
+        '<div class="fa-analysis-subhead">商户差额（正负都显示）</div>'
+        f'<div class="fa-analysis-merchants">{merchant_body}</div>'
+        f"{note_html}</div>"
+    )
+
+
+def analysis_evidence_card(analysis: dict, merchant: str = "全部") -> str:
+    """展开某一商户的流水：只筛选后端给出的 evidence，不自行计算。"""
+    if not analysis:
+        return empty_state("暂无对应流水", "先生成一次消费差异分析。")
+    rows = analysis.get("evidence") or []
+    if merchant and merchant != "全部":
+        rows = [row for row in rows if (row.get("merchant") or "") == merchant]
+    if not rows:
+        return empty_state("没有可核对的流水", "换个商户或重新分析一次。")
+
+    body = []
+    for row in rows:
+        record_id = escape(str(row.get("id") or ""))
+        payload = escape(
+            json.dumps(
+                {
+                    "id": row.get("id"),
+                    "start": (analysis.get("current") or {}).get("start") if row.get("period") != "基期" else (analysis.get("baseline") or {}).get("start"),
+                    "end": (analysis.get("current") or {}).get("end") if row.get("period") != "基期" else (analysis.get("baseline") or {}).get("end"),
+                    "category": analysis.get("category") or "全部",
+                },
+                ensure_ascii=False,
+            ),
+            quote=True,
+        )
+        # 跳转完全在浏览器内完成，不依赖 visible=False 隐藏组件
+        # （Gradio 6 不把这类组件渲染进 DOM），且需先切到明细页等懒加载控件出现后再设值。
+        body.append(
+            '<tr class="fa-analysis-record" '
+            f'data-payload="{payload}" '
+            "onclick=\"var p={};try{p=JSON.parse(this.dataset.payload||'{}')}catch(e){};"
+            "var nav=document.getElementById('sidebar-records');"
+            "if(nav)(nav.querySelector('button')||nav).click();"
+            "var n=0,t=setInterval(function(){"
+            "var s=document.getElementById('records-start-input'),"
+            "e=document.getElementById('records-end-input'),"
+            "q=document.getElementById('records-search-btn');"
+            "if(!s||!e||!q){if(++n>60)clearInterval(t);return;}clearInterval(t);"
+            "var set=function(h,v){var el=h&&(h.querySelector('textarea,input,select')||h);"
+            "if(!el||!v)return;el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));"
+            "el.dispatchEvent(new Event('change',{bubbles:true}));};"
+            "set(s,p.start);set(e,p.end);"
+            "var c=document.querySelector('#records-category-input select');"
+            "if(c&&p.category&&p.category!=='全部'){c.value=p.category;"
+            "c.dispatchEvent(new Event('change',{bubbles:true}));}"
+            "setTimeout(function(){(q.querySelector('button')||q).click();},220);"
+            "},100);\">"
+            f'<td>{record_id}</td>'
+            f'<td>{escape(str(row.get("period") or "—"))}</td>'
+            f'<td>{escape(str(row.get("occurred_at") or "—"))}</td>'
+            f'<td>{escape(str(row.get("merchant") or "—"))}</td>'
+            f'<td style="text-align:right">{format_yuan(row.get("amount"))}</td>'
+            "</tr>"
+        )
+    return (
+        '<div class="fa-analysis-evidence">'
+        '<div class="fa-analysis-subhead">'
+        f'对应流水 · {escape(str(merchant or "全部"))}（点击行可跳到明细核对）</div>'
+        '<table class="fa-table" style="width:100%;border-collapse:collapse">'
+        '<thead><tr><th>ID</th><th>期间</th><th>日期</th><th>商户</th>'
+        '<th style="text-align:right">金额</th></tr></thead>'
+        f'<tbody>{"".join(body)}</tbody></table></div>'
+    )
 
 
 # ------------------------------------------------------------------ 演示入口
