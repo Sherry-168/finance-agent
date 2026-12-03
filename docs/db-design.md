@@ -9,10 +9,13 @@
 1. **金额存「分」整数**：存储层用 `amount_cents`（INTEGER，单位分），接口层仍用「元」。  
    换算由 DAO 完成，前端与 LLM 无感知，SQL 聚合全整数，杜绝浮点误差。
 2. **LLM 不参与算术**：LLM 只输出槽位（金额原文、类别名、时间描述等），  
-   单位换算（「3k」「三十二块」）、SUM/COUNT、预算比较全部由本层代码完成。
+   单位换算（「3k」「三十二块」）、SUM/COUNT、预算比较、归因分解全部由本层代码完成。
 3. **时间统一 TEXT**：格式 `YYYY-MM-DD HH:MM:SS`，字符串比较即时间比较。
 4. **时间区间左闭右开 `[start, end)`**：`end` 为次日 / 下月 1 日零点，  
    避免 DATETIME 含时分秒时右闭漏掉当天记录（队长 §5.2 示例里的 `06-30` 仅作示意）。
+5. **账本 = user_id**：单用户项目里 `user_id` 即账本标识——个人账本 `demo_user`
+   （`DEFAULT_USER`）、演示账本 `demo_ledger`（`DEMO_LEDGER`）。
+   `demo/reset` 只清演示账本，个人流水、预算、提醒保留。
 
 ---
 
@@ -25,7 +28,7 @@ SQLite，文件 `data/finance.db`（Docker 挂载卷持久化）。完整 DDL �
 | 字段           | 类型         | 说明                                           |
 | ------------ | ---------- | -------------------------------------------- |
 | id           | INTEGER PK | 自增                                           |
-| user_id      | TEXT       | 默认 `demo_user`（单用户简化，留扩展口）                   |
+| user_id      | TEXT       | 账本标识（个人 `demo_user` / 演示 `demo_ledger`）       |
 | amount_cents | INTEGER    | 金额，单位「分」，CHECK > 0                           |
 | category     | TEXT       | 类别名（8 类之一）                                   |
 | merchant     | TEXT       | 商户                                           |
@@ -34,9 +37,11 @@ SQLite，文件 `data/finance.db`（Docker 挂载卷持久化）。完整 DDL �
 | raw_text     | TEXT       | 用户原始输入 / OCR 原文                              |
 | note         | TEXT       | 备注                                           |
 | confirmed    | INTEGER    | 0 草稿 / 1 已确认，默认 0                            |
+| confirm_key  | TEXT       | 幂等确认键（客户端生成、重试复用），可空                    |
 | created_at   | TEXT       | 记账时间                                         |
 
-索引：`(user_id, occurred_at)`、`(user_id, category)`。
+索引：`(user_id, occurred_at)`、`(user_id, category)`、
+`(user_id, confirm_key)` 唯一（部分索引，仅约束非空键，见 §7）。
 
 ### categories（类别，8 类）
 
@@ -49,7 +54,7 @@ SQLite，文件 `data/finance.db`（Docker 挂载卷持久化）。完整 DDL �
 
 | 字段           | 类型      | 说明             |
 | ------------ | ------- | -------------- |
-| user_id      | TEXT    | 默认 `demo_user` |
+| user_id      | TEXT    | 账本标识           |
 | category     | TEXT    | 空串 `''` 表示总预算  |
 | month        | TEXT    | `YYYY-MM`      |
 | amount_cents | INTEGER | 上限，单位「分」       |
@@ -66,18 +71,18 @@ SQLite，文件 `data/finance.db`（Docker 挂载卷持久化）。完整 DDL �
 
 ### notifications（主动提醒，第二周新增）
 
-| 字段         | 类型         | 说明                                          |
-| ---------- | ---------- | ------------------------------------------- |
-| id         | INTEGER PK | 自增                                          |
-| user_id    | TEXT       | 默认 `demo_user`                              |
+| 字段         | 类型         | 说明                                           |
+| ---------- | ---------- | -------------------------------------------- |
+| id         | INTEGER PK | 自增                                           |
+| user_id    | TEXT       | 账本标识                                         |
 | type       | TEXT       | `budget_warning` / `budget_over` / `anomaly` |
-| category   | TEXT       | 关联分类；总额预算为 NULL                            |
-| level      | TEXT       | `warning`（橙）/ `danger`（红）                  |
-| title      | TEXT       | 标题                                          |
-| message    | TEXT       | 内容                                          |
-| data       | TEXT       | JSON 附加数据（used_ratio、amount 等）              |
-| is_read    | INTEGER    | 0 未读 / 1 已读，默认 0                            |
-| created_at | TEXT       | 生成时间                                        |
+| category   | TEXT       | 关联分类；总额预算为 NULL                              |
+| level      | TEXT       | `warning`（橙）/ `danger`（红）                    |
+| title      | TEXT       | 标题                                           |
+| message    | TEXT       | 内容                                           |
+| data       | TEXT       | JSON 附加数据（金额/`month`/ratio 等）                |
+| is_read    | INTEGER    | 0 未读 / 1 已读，默认 0                             |
+| created_at | TEXT       | 生成时间                                         |
 
 索引：`(user_id, is_read, created_at)`。
 
@@ -125,12 +130,15 @@ DAO 内部一律「分」。后端在出入参边界调用上述两个函数即�
 | `trend`            | 按 day/month 趋势  | `/stats/trend`       |
 | `month_over_month` | 环比              | 可选加分项                |
 | `top_category`     | 前 N 分类          | —                    |
+| `compare_ranges`   | 双期间日期解析        | 分析接口（第三周）             |
+| `compare_periods`  | 两期差额 + 归因分解    | 分析接口（第三周）             |
+| `merchant_diff`    | 商户差额汇总         | 分析接口（第三周）             |
 
 `logic/budget.py`（纯函数）：
 
 | 函数                              | 说明                                         |
 | ------------------------------- | ------------------------------------------ |
-| `check_budget(limit, spent)`    | 返回 `{status, used_ratio, remaining_cents}` |
+| `check_budget(limit, spent)`    | 返回 `{status, used_ratio, ratio_percent, remaining_cents}` |
 | `remind_text(category, result)` | 提醒文案                                       |
 
 **预算状态枚举（对齐 `/budgets/alerts`）**：`normal`（<80%）、`warning`（≥80%）、`over`（≥100%）。
@@ -148,11 +156,37 @@ DAO 内部一律「分」。后端在出入参边界调用上述两个函数即�
 - `build_budget_notifications(alerts)`：把 `budget_alerts` 结果转通知（仅 warning/over）。
 - `build_anomaly_notifications(anomalies)`：把异常结果转通知。
 
-`db/dao.py` 新增 notifications DAO：`insert_notifications` / `list_notifications` /
-`mark_notification_read` / `count_unread_notifications` / `clear_notifications`。
+`db/dao.py` notifications DAO：`insert_notifications` / `list_notifications` /
+`mark_notification_read` / `mark_all_unread` / `count_unread_notifications` / `clear_notifications`。
 
 **事件驱动入口** `scan_and_notify(conn, month)`：扫描预算警戒 + 异常巡检 → 生成通知落库。
-由后端在「确认入库后」与「前端拉取 /alerts 时」调用；每次扫描先清未读再写入，避免重复堆积。
+由后端在「确认入库后」与「前端拉取 /alerts 时」调用。
+
+去重口径：业务主键 `(type, category, month)`——生成时按主键归并（同类多笔异常只留金额最大一笔）、
+收敛库内历史冗余行、重复扫描原地刷新且保留 `is_read`、条件消失的未读提醒被清掉、换月后重新出现。
+
+返回值：`{budget, anomaly, total, inserted, updated, detected_anomalies}`，
+`budget/anomaly/total` 为归并后条数。
+
+### 双期间比较与归因（第三周新增，纯函数）
+
+`logic/stats.py` 新增：
+
+| 函数 | 说明 |
+|---|---|
+| `compare_ranges(as_of, mode)` | 解析两期日期区间；`same_period` 同期 / `full_month` 整月，上月较短时两边取相同可用天数并返回实际日期 |
+| `compare_periods(current, base)` | 两期金额 / 笔数 / 差额 + 归因分解（次数贡献 / 单价贡献） |
+| `merchant_diff(current, base)` | 按商户汇总两期差额，未知商户单独一组，各组之和 = 总差额 |
+
+归因口径（对齐《五人分工与验收计划》§3）：
+
+- 次数贡献 = (本期笔数 − 基期笔数) × 基期平均单价；
+- 单价贡献 = 本期笔数 × (本期平均单价 − 基期平均单价)；
+- 两者之和恒等于总差额；均价用 float 保留精度，贡献 round 到分，尾差统一归入单价贡献；
+- 某期无消费：`mode = new_only / removed_only`，跳过分解，`diff` 即新增/减少的实际金额；
+- 基期金额为 0：`change_pct = None`。
+
+验收样例：基期 10 笔 200 元、本期 12 笔 300 元 → 总增 100 元、次数贡献 40 元、单价贡献 60 元。
 
 ---
 
@@ -170,44 +204,99 @@ DAO 内部一律「分」。后端在出入参边界调用上述两个函数即�
 
 ---
 
-## 7. 与队长 DDL 的差异说明（需在启动会同步）
+## 7. 确认键幂等与版本迁移（第三周新增）
 
-| 项       | 队长 DDL          | 本设计                    | 理由                                 |
-| ------- | --------------- | ---------------------- | ---------------------------------- |
-| 金额      | `amount REAL`   | `amount_cents INTEGER` | 浮点误差是记账硬伤，存分整数更稳                   |
-| 预算总预算标记 | `category NULL` | `category ''` 空串       | SQLite 的 UNIQUE 对 NULL 不生效，空串可保证唯一 |
-| 时间区间    | 示例闭区间 `06-30`   | 左闭右开 `07-01`           | DATETIME 含时分秒，右闭会漏当天               |
+### 确认键（confirm_key）
 
-> 建议在启动会上与队长确认这三点，达成一致后回写队长文档。
+- `records.confirm_key` 是客户端生成的一次性幂等键，用于「服务端已写入、客户端未收到响应」的重试场景。
+- 唯一约束 `UNIQUE(user_id, confirm_key)`（部分索引，仅约束非空键）——「按账本限定的确认键唯一」。
+- `dao.add_record(..., confirm_key=key)` 语义：
+  - **同键同内容** → 返回已有记录 id（重试不重复入账）；
+  - **同键不同内容** → 抛 `dao.ConfirmKeyConflict`（后端据此返回「冲突」）。
+- 不带 confirm_key 的普通记录不受唯一约束，因此**同日、同商户、同金额的两笔真实消费可分别入账**。
+
+### 版本迁移（migrate）
+
+- 用 `PRAGMA user_version` 标记 schema 版本：`1` 初始、`2` 增加 `confirm_key`。
+- `dao.migrate(conn)` 幂等升级：`ALTER TABLE records ADD COLUMN confirm_key` + 建唯一索引。
+- 迁移前后做一致性快照校验（流水条数、金额合计、预算条数必须一致），不一致直接抛错。
+- `init_db()` 已内置调用 `migrate()`，旧库首次启动自动升级。
 
 ---
 
 ## 8. 与其他模块的接口契约
 
-- **↔ 李语琛（AI）**：槽位 JSON 字段名必须与 records 表一致——`amount / category / merchant / occurred_at / note`；  
-  8 类枚举由 `known_categories()` 注入 Prompt；缺金额/时间走他的 `clarify_question`，不落本层。
+- **↔ 李语琛（AI）**：完整字段契约见 §8.1。核心边界不变——8 类枚举由 `known_categories()` 注入 Prompt；
+  分析类问句只解析 `类别 / 时间 / 比较对象 / 口径`，算数交给本层；歧义走 `clarify_question` 澄清、不落库。
 - **↔ 史雅萱（后端）**：只调 DAO 函数，不拼 SQL。函数清单见 `db/dao.py` 顶部 docstring。  
-  金额出入参用元，内部用分；错误码 `2001/2002`（LLM/OCR 失败）触发时，分类兜底由 `classify()` 接管。
+  金额出入参用元，内部用分；确认键幂等语义见 §7；演示账本用 `DEMO_LEDGER`（`demo/load` 灌入、`demo/reset` 只清它）。
 - **↔ 林丹苗（前端）**：`/stats/*` 与 `/budgets/alerts` 返回的金额单位——统计结果内部为分，  
   后端应在返回前转元，前端展示「元」。`status` 取值 `normal/warning/over`。
 - **↔ 江为（测试）**：demo CSV 字段 `date,time,description,merchant,amount,payment_method`，  
   其中 `amount` 为元，`category` 由规则词典从 `description+merchant` 推断（`scripts/load_sample.py`）。
 
-### 主动提醒接口契约建议（待与史雅萱、林丹苗对齐后写入 api.md）
+### 主动提醒接口契约（已与 api.md §12 对齐）
 
-- **GET `/alerts`**：返回未读通知列表（前端顶部横幅数据源）。
+- **GET `/alerts?month=&unread_only=&refresh=`**：返回 `{items, unread_count, month}`；`data` 同时给「分」和「元」两种视图。
+- **POST `/alerts/{id}/read`** / **POST `/alerts/read-all`**：关闭单条 / 全部。
+- **POST `/alerts/replay`**：演示专用，已读重置为未读（调 `mark_all_unread`）。
+- 前端按 `level` 上色（`warning` 橙 / `danger` 红），`message` 已是成品文案，前端不换算金额。
 
-  ```json
-  { "code": 0, "data": { "items": [
-      { "id": 1, "type": "budget_over", "category": "餐饮", "level": "danger",
-        "title": "餐饮已超支", "message": "餐饮已支出 ¥120.00，超出预算 ¥100.00，请注意控制。",
-        "data": { "category": "餐饮", "used_ratio": 1.2 }, "is_read": 0, "created_at": "..." }
-  ] } }
-  ```
+### 消费差异分析接口（第三周，待史雅萱写入 api.md）
 
-- **POST `/alerts/{id}/read`**：标记单条已读（前端「关闭」按钮调用）。
-- 前端按 `level` 渲染横幅颜色：`warning` 橙、`danger` 红。
-- `data` 内金额为「分」，建议后端在返回前转元（前端只负责渲染与 `¥` 格式化）。
+- 计算函数（本层交付，见 `logic/stats.py`）：`compare_ranges` / `compare_periods` / `merchant_diff`。
+- 后端只读接口：校验查询范围、类别与比较口径后，用「账本内已确认流水」喂给上述函数，返回
+  两期金额/笔数/差额/次数贡献/单价贡献 + 商户证据（明细与摘要共用同一套筛选条件）。
+- 明细口径：按期间 + 商户取流水明细，确保「点开商户 → 看到构成金额的流水与所属期间」。
+
+### AI 模块接口契约（李语琛 · Dify，2026-12-02 对齐）
+
+底层引擎：Dify 云端 Workflow/Chatflow，模型 `DeepSeek-v4-pro` / `DeepSeek-flash`。以下对齐其端到端测试日志。
+
+**① 记账输出（字段可为数组，一句话可拆多笔）**
+
+| 字段 | 类型 | 本层处理 |
+|---|---|---|
+| amount | float（元） | `yuan_to_cents` 转分，Decimal 兜底浮点精度 |
+| category | str | `normalize_category` 归一化，非法落「其他」 |
+| merchant | str / null | 可空 |
+| occurred_at | str / null | 空则兜底当前时间 |
+| note | str | 备注 |
+| clarify_question | str / null | 非空 = 歧义待澄清，**暂不入库**，走 sessions 澄清流程 |
+
+**② 查账输出**：`time_range: [start, end]`（左闭右开）、`categories: [..]`、`agg: sum/trend/top/compare`、`group_by: null/category/date`。
+
+**③ 归因分析输出**：
+- `intent` 四分类：`comparison`（类别对比）/ `merchant_comparison`（商户对比）/ `detail`（看明细）/ `unknown`（非归因）。
+- `time_range` 仅 `same_period` 一个值，代表「本月 vs 上月 / 本周 vs 上周」等同期对比。
+- `category`：类别数组（comparison 用）；多轮追问（「那交通呢」）依赖 `conversation_id` 维持上下文。
+
+意图 → 本层函数路由：
+
+| intent | 本层函数 |
+|---|---|
+| `comparison` | `compare_ranges` + `compare_periods` |
+| `merchant_comparison` | `compare_ranges` + `merchant_diff` |
+| `detail` | `query_records`（明细下钻） |
+| `unknown` | 不调归因函数（走记账 / 查账 / 预算常规路由） |
+
+`same_period` 统一按「月」口径实现（本月 1 日 ~ as_of vs 上月同期），**不做「周」维度**——
+验收样例与测试用例均为月维度，Dify 无需区分月 / 周。若后续要支持「本周 vs 上周」，
+由后端从原始问句判断周期单位后扩展 `compare_ranges`，不动 Dify。
+
+**④ 超支文案入参**：`category` + `ratio`（**0~100 整数**）。本层 `check_budget` 已提供 `ratio_percent` 对齐。
+
+### 接口对齐决定（史雅萱 2026-12-02 确认）
+
+1. **查账字段命名**：对外（接口层）统一 `time_range: [start, end]` 数组，内部（本层）保持 `start`/`end`，
+   由后端在入口做一次转换；查账目前不调 Dify，直接走本层 `extract_slots` 规则解析。
+2. **ratio 单位**：`ratio_percent`（0~100 整数）收口到 `check_budget` 返回值，后端喂给 Dify 直接用，不再乘 100。
+3. **澄清会话**：由后端维护 `session_id` + 本层 `sessions` 表，Dify 不存状态；草稿槽位走 `save_session` / `load_session`。
+4. **归因枚举**：已明确——`time_range` 仅 `same_period` 一个值，映射到本层 `compare_ranges(mode="same_period")`；`intent` 四种值（`comparison` / `merchant_comparison` / `detail` / `unknown`）的路由见 §8.1。
+5. **容灾兜底**：Dify 失败一律回落本层规则兜底（`classify` + `extract_slots`），不向前端报错。
+
+> 仍待确认：记账输出为数组（一句话多笔）时后端是否已遍历逐笔入库；
+> 数组内带 `clarify_question` 的条目先走澄清、不入库。
 
 ---
 
@@ -218,4 +307,5 @@ python scripts/selfcheck.py      # 自检，无需 pytest
 pytest -q                        # 单元测试
 ```
 
-覆盖：金额换算、规则分类、查账时间解析、统计、预算、DAO 入库往返。
+覆盖：金额换算、规则分类、查账时间解析、统计、预算、DAO 入库往返、
+主动提醒归并、确认键幂等、账本隔离、迁移一致性、双期间归因分解、商户汇总。
