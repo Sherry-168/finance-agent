@@ -75,5 +75,5 @@ AA鼠标选择修复经前端重启后复测：未注入CSS，真实鼠标选33.
 Windows完整回归303 passed；app/logic/db覆盖率86.42%；源码编译通过；scripts/selfcheck.py全部7项通过。
 pip-audit对后端、前端及本地OCR依赖检查：未发现已知漏洞。
 新增可随仓库复现的合成OCR夹具：tests/fixtures/receipts/receipt.png、receipt-aa.png。
-本地Git账号Pitrixjl向原仓库推送的dry-run返回403，无Write权限；截至此记录，发布分支尚未写入远端。
+发布状态：用户完成EricaC40设备授权后，已成功推送fix/full-audit-2026-12-03分支（功能提交754fe4e）。先前Pitrixjl的403限制已通过改用获授权账号解决；推送钩子再次303 passed。main尚未合并该分支。
 六处界面标注已落地：紫色相机/相册/Excel表格图标；记账/分析/管理标题19.5px。1607×995与900×900浏览器验证通过，保留<=900px的原分组隐藏规则。

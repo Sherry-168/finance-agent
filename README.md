@@ -1,4 +1,4 @@
-# 个人记账与消费分析 AI 助手（Finance Agent）
+﻿# 个人记账与消费分析 AI 助手（Finance Agent）
 
 > 2026 GDUF AI Studio 考核项目 · 选题 A
 >
