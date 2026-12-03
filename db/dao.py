@@ -19,6 +19,8 @@ SCHEMA_PATH = ROOT / "db" / "schema.sql"
 CATEGORIES_PATH = ROOT / "config" / "categories.json"
 
 DEFAULT_USER = "demo_user"
+# 演示账本（demo/load 灌入、demo/reset 只清这个账本，与个人账本 DEFAULT_USER 隔离）
+DEMO_LEDGER = "demo_ledger"
 
 
 def connect(db_path: str = "data/finance.db") -> sqlite3.Connection:

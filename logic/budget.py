@@ -15,12 +15,19 @@ def used_ratio(limit_cents: int, spent_cents: int) -> float | None:
 
 
 def check_budget(limit_cents: int, spent_cents: int) -> dict:
-    """返回 {status, used_ratio, remaining_cents}。
+    """返回 {status, used_ratio, ratio_percent, remaining_cents}。
 
-    status: normal / warning / over；预算上限非法时 used_ratio 与 remaining_cents 为 None。
+    status: normal / warning / over；预算上限非法时三个数值字段均为 None。
+    used_ratio 为 0~1 浮点（内部精度用）；ratio_percent 为 0~100 整数，
+    对齐李语琛 AI 文案模块「ratio=85」的入参口径，避免差 100 倍。
     """
     if limit_cents <= 0:
-        return {"status": "normal", "used_ratio": None, "remaining_cents": None}
+        return {
+            "status": "normal",
+            "used_ratio": None,
+            "ratio_percent": None,
+            "remaining_cents": None,
+        }
     ratio = spent_cents / limit_cents
     if ratio >= 1:
         status = "over"
@@ -31,6 +38,7 @@ def check_budget(limit_cents: int, spent_cents: int) -> dict:
     return {
         "status": status,
         "used_ratio": round(ratio, 4),
+        "ratio_percent": round(ratio * 100),
         "remaining_cents": limit_cents - spent_cents,
     }
 
@@ -44,7 +52,7 @@ def remind_text(category: str | None, result: dict) -> str | None:
         return f"{name}预算已超支 {_yuan(over)} 元，请注意控制。"
     if status == "warning":
         name = f"「{category}」" if category else "本月总"
-        return f"{name}预算已使用 {int(result['used_ratio'] * 100)}%，接近上限，请留意。"
+        return f"{name}预算已使用 {result['ratio_percent']}%，接近上限，请留意。"
     return None
 
 
