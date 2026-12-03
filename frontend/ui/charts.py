@@ -15,20 +15,21 @@ import plotly.graph_objects as go
 # --font-sans / --font-num / --font-title
 FONT_SANS = "'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', -apple-system, 'Segoe UI', sans-serif"
 FONT_NUM = "'Bahnschrift', 'DIN Alternate', 'Roboto Condensed', Consolas, monospace"
-FONT_TITLE = "'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'SimSun', serif"
+# 风格3「粉紫玻璃」：标题改无衬线，与 CSS --font-title 同源
+FONT_TITLE = "'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif"
 PLOTLY_FONT = FONT_SANS  # 保留旧名以兼容既有引用
 
-# 类别 8 色：与 style.css --fa-cat-* 方案新色值完全一致
+# 类别 8 色：风格3粉紫蓝柔和色板，与 style.css --fa-cat-* 完全一致
 CHART_PALETTE = [
-    "#0E7C69", "#2F6FB0", "#B4422E", "#6C5BA8",
-    "#4B5A53", "#9C4A5A", "#3D7A8C", "#8A6A3B",
+    "#F6A5C0", "#A9BEF5", "#C4A6EE", "#F6C98E",
+    "#7FD8CC", "#F28FA8", "#8FB8F0", "#C2C8A8",
 ]
-_TEXT, _TEXT_2 = "#1F2A26", "#3C4A44"
-_GRID = "#D8D0C0"
-# 折线填充回退色（墨绿静态值）。渐变由 Scatter.fillgradient 实现：
+_TEXT, _TEXT_2 = "#3A3358", "#7E7796"
+_GRID = "#E5DFF5"
+# 折线填充回退色（紫色静态值）。渐变由 Scatter.fillgradient 实现：
 # requirements 锁定 plotly>=5.24，fillgradient 自 5.6 起支持，无需升级依赖；
-# 线性自上而下，上浓下淡 rgba(15,107,92,.30) → rgba(15,107,92,.02)。
-_TEAL_FILL = "rgba(15,107,92,0.13)"
+# 线性自上而下，上浓下淡 rgba(155,132,224,.30) → rgba(155,132,224,.02)。
+_TEAL_FILL = "rgba(155,132,224,0.13)"
 
 
 def _chart_layout(fig: "go.Figure", legend: bool = False) -> "go.Figure":
@@ -108,7 +109,7 @@ def pie_figure(items: list) -> "go.Figure":
         yref="paper",
         text=(
             f"<span style='font-size:18px;color:{_TEXT}'>¥{grand:,.0f}</span>"
-            "<br><span style='font-size:10px;color:#3C4A44'>本月支出</span>"
+            f"<br><span style='font-size:10px;color:{_TEXT_2}'>本月支出</span>"
         ),
         showarrow=False,
         align="center",
@@ -137,8 +138,8 @@ def trend_figure(items: list) -> "go.Figure":
             fillgradient={
                 "type": "vertical",
                 "colorscale": [
-                    [0, "rgba(15,107,92,0.30)"],
-                    [1, "rgba(15,107,92,0.02)"],
+                    [0, "rgba(155,132,224,0.30)"],
+                    [1, "rgba(155,132,224,0.02)"],
                 ],
             },
             hovertemplate="%{x} · ¥%{y:,.2f} · %{customdata} 笔<extra></extra>",

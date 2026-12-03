@@ -86,12 +86,39 @@ def reset_demo_data(confirm: bool):
     )
 
 
+def replay_banner() -> str:
+    """POST /alerts/replay：已读提醒重置为未读，让顶部横幅重新弹出。"""
+    notice = ""
+    try:
+        result = api.replay_alerts()
+    except api.ApiError as exc:
+        if api.should_fallback(exc):
+            result = mock.replay_alerts()
+            notice = mock.NOTICE
+        else:
+            return c.tip(f"重播横幅失败：{exc.message}", kind="error")
+    replayed = result.get("replayed") or 0
+    unread = result.get("unread_count") or 0
+    detail = (
+        f"重置 {replayed} 条已读提醒，当前未读 {unread} 条"
+        if replayed
+        else f"当前没有已读提醒需重置，未读 {unread} 条（横幅已重新显示）"
+    )
+    return c.tip(
+        f"已重播提醒横幅：{detail}。"
+        f"顶部横幅已重新出现，可到「记账对话」页查看。"
+        f"{f'<br>{notice}' if notice else ''}",
+        kind="ok",
+    )
+
+
 def build_demo_tab() -> dict:
     gr.HTML(c.demo_card())
 
     with gr.Row(elem_classes=["fa-toolbar"]):
         load_btn = gr.Button("一键灌入演示数据", variant="primary", scale=2)
         reset_btn = gr.Button("清空演示数据", variant="stop", scale=1)
+        replay_btn = gr.Button("重播横幅", variant="secondary", scale=1)
         health_btn = gr.Button("检查后端连通性", variant="secondary", scale=1)
 
     confirm_reset = gr.Checkbox(label="我确认清空演示数据（不可恢复）", value=False)
@@ -112,6 +139,7 @@ def build_demo_tab() -> dict:
 
     # ---------------- 事件绑定 ----------------
     health_btn.click(check_backend, outputs=result_area)
+    replay_event = replay_btn.click(replay_banner, inputs=None, outputs=result_area)
     load_event = load_btn.click(load_demo_data, inputs=None, outputs=result_area)
     reset_event = reset_btn.click(
         reset_demo_data,
@@ -123,6 +151,7 @@ def build_demo_tab() -> dict:
         "load_btn": load_btn,
         "load_event": load_event,
         "reset_event": reset_event,
+        "replay_event": replay_event,
         "health_btn": health_btn,
         "confirm_reset": confirm_reset,
         "result_area": result_area,

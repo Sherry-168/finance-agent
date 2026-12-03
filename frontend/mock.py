@@ -231,8 +231,8 @@ def ocr_receipt() -> dict:
             {
                 "draft_id": "mock_ocr_1",
                 "fields": {
-                    "amount": 45.5, "category": "餐饮", "merchant": "瑞幸咖啡",
-                    "occurred_at": today, "note": None,
+                    "amount": 328.0, "category": "餐饮", "merchant": "瑞幸咖啡",
+                    "occurred_at": today, "note": "团建采购",
                 },
                 "confidence": 0.88, "missing_fields": [], "clarify_question": None,
             },
@@ -247,10 +247,22 @@ def ocr_receipt() -> dict:
             {
                 "draft_id": "mock_ocr_3",
                 "fields": {
-                    "amount": 89.0, "category": "购物", "merchant": "永辉超市",
-                    "occurred_at": today, "note": None,
+                    "amount": 56.0, "category": "购物", "merchant": "永辉超市",
+                    "occurred_at": today, "note": "原价68、优惠12、两人平摊、我先付56",
                 },
-                "confidence": 0.91, "missing_fields": [], "clarify_question": None,
+                "confidence": 0.76, "missing_fields": [], "clarify_question": None,
+                "amount_options": [
+                    {
+                        "label": "实付 56.00 元",
+                        "amount": 56.0,
+                        "meaning": "实际垫付：整笔 56 元计入本人支出，待同伴归还",
+                    },
+                    {
+                        "label": "本人承担 28.00 元",
+                        "amount": 28.0,
+                        "meaning": "AA 平摊：只记本人份额 28 元，超出部分不算消费",
+                    },
+                ],
             },
             {
                 "draft_id": "mock_ocr_4",
@@ -270,7 +282,7 @@ def ocr_receipt() -> dict:
             },
         ],
         "ocr_engine": "mock",
-        "raw_text": "瑞幸咖啡 45.50\n地铁 12.00",
+        "raw_text": "瑞幸咖啡 328.00\n地铁 12.00",
     }
 
 
@@ -507,6 +519,11 @@ def alert_read_all() -> dict:
     return {"ok": True}
 
 
+def replay_alerts() -> dict:
+    """模拟 POST /alerts/replay：重置为两条未读，供横幅重播。"""
+    return {"replayed": 2, "unread_count": 2}
+
+
 def list_categories() -> list[str]:
     """模拟 GET /categories：固定 8 类。"""
     return [
@@ -573,3 +590,99 @@ def demo_reset() -> dict:
     global _MOCK_NEXT_ID
     _MOCK_NEXT_ID = 201
     return {"deleted_records": records, "deleted_budgets": budgets}
+
+
+# ---------------------------------------------------------------- 创新分析 / 统一入口
+
+
+def analysis_compare(
+    *, category: str | None = None, mode: str = "same_period", **_
+) -> dict:
+    """固定响应：双期间餐饮分析，供界面在后端接口未就绪时联调。
+
+    数字按验收示例手算：基期 10 笔 200 元、本期 12 笔 300 元，
+    总增 100 = 次数贡献 40 + 单价贡献 60；商户差额同样合计 100。
+    前端不在这里算数，只把后端 /analysis/compare 会返回的结构摆出来。
+    """
+    today = dt.date.today()
+    if mode == "full_month":
+        cur_start, cur_end = today.replace(day=1).isoformat(), today.isoformat()
+        base_start = (today.replace(day=1) - dt.timedelta(days=1)).replace(day=1).isoformat()
+        base_end = (today.replace(day=1) - dt.timedelta(days=1)).isoformat()
+    else:
+        cur_start, cur_end = today.replace(day=1).isoformat(), today.isoformat()
+        base_start = (today.replace(day=1) - dt.timedelta(days=1)).replace(day=1).isoformat()
+        base_end = base_start[:8] + f"{min(today.day, 28):02d}"
+    label = category or "全部"
+    return {
+        "category": label,
+        "mode": mode,
+        "month": today.strftime("%Y-%m"),
+        "as_of": today.isoformat(),
+        "current": {
+            "start": cur_start, "end": cur_end,
+            "total": 300.0, "count": 12, "avg": 25.0,
+        },
+        "baseline": {
+            "start": base_start, "end": base_end,
+            "total": 200.0, "count": 10, "avg": 20.0,
+        },
+        "difference": 100.0,
+        "count_contribution": 40.0,
+        "price_contribution": 60.0,
+        "merchants": [
+            {"merchant": "瑞幸咖啡", "current": 180.0, "baseline": 110.0, "difference": 70.0, "count": 7},
+            {"merchant": "老乡鸡", "current": 90.0, "baseline": 60.0, "difference": 30.0, "count": 4},
+            {"merchant": "地铁", "current": 30.0, "baseline": 30.0, "difference": 0.0, "count": 1},
+        ],
+        "evidence": [
+            {"id": 301, "merchant": "瑞幸咖啡", "occurred_at": cur_end, "amount": 32.0, "category": label, "period": "本期"},
+            {"id": 302, "merchant": "瑞幸咖啡", "occurred_at": cur_start, "amount": 28.0, "category": label, "period": "本期"},
+            {"id": 303, "merchant": "老乡鸡", "occurred_at": cur_end, "amount": 26.5, "category": label, "period": "本期"},
+            {"id": 201, "merchant": "瑞幸咖啡", "occurred_at": base_end, "amount": 18.0, "category": label, "period": "基期"},
+            {"id": 202, "merchant": "老乡鸡", "occurred_at": base_start, "amount": 20.0, "category": label, "period": "基期"},
+        ],
+        "note": NOTICE,
+    }
+
+
+def agent_chat(message: str, session_id: str = "", auto_commit: bool = False) -> dict:
+    """模拟 POST /agent/chat：只给固定响应，不替代真实后端意图判断。"""
+    text = message or ""
+    if any(word in text for word in ("为什么", "为何", "哪家店", "哪个商户", "哪几笔", "贡献")):
+        return {
+            "intent": "analysis",
+            "reply": "已按固定响应给出两期对比，可继续追问商户和流水。",
+            "draft": None,
+            "table": [],
+            "analysis": analysis_compare(),
+            "session_id": session_id,
+        }
+    if any(word in text for word in ("多少", "几笔", "统计", "查一下", "查查")):
+        result = query(text, session_id)
+        return {
+            "intent": "query",
+            "reply": result["answer_text"],
+            "draft": None,
+            "table": result["table"],
+            "slots": result["slots"],
+            "session_id": session_id,
+        }
+    if any(word in text for word in ("提醒", "预警", "超支")):
+        items = alerts_list(dt.date.today().strftime("%Y-%m"))["items"]
+        return {
+            "intent": "alert",
+            "reply": f"有 {len(items)} 条提醒：" + "；".join(i["title"] for i in items),
+            "draft": None,
+            "table": [],
+            "alerts": items,
+            "session_id": session_id,
+        }
+    draft = parse_record(text, session_id)
+    return {
+        "intent": "record",
+        "reply": draft.get("clarify_question") or "整理好了，确认一下就可以入库。",
+        "draft": draft,
+        "table": [],
+        "session_id": session_id,
+    }

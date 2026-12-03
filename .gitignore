@@ -245,3 +245,11 @@ data/*.db
 
 # pytest 本地临时基线目录
 .pytest_tmp*/
+
+
+# 本地 UI 工作产物与重复副本（不入库）
+.screenshots/
+.workbuddy/
+*.err
+*_1.*
+*_1

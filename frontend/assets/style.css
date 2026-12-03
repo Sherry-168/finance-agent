@@ -3824,3 +3824,1554 @@ body,
     margin:0!important;
     box-sizing:border-box!important;
 }
+
+/* ==================================================================
+   响应式收口层（最后加载）：所有固定像素宽度改为按容器自适应
+   目标：375 / 768 / 1024 / 1440 及高 DPI 屏幕均无横向溢出
+   ================================================================== */
+:root{
+    --fa-page-pad: clamp(10px, 2vw, 32px);
+    --fa-side-w: clamp(64px, 16vw, 232px);
+}
+.gradio-container{
+    width:100%!important;
+    max-width:1440px!important;
+    padding:var(--fa-page-pad)!important;
+    box-sizing:border-box!important;
+    overflow-x:clip!important;
+}
+.fa-app-shell{
+    width:100%!important;
+    max-width:100%!important;
+    gap:clamp(8px,1.2vw,16px)!important;
+    min-width:0!important;
+}
+.fa-sidebar{
+    flex:0 0 var(--fa-side-w)!important;
+    width:var(--fa-side-w)!important;
+    min-width:var(--fa-side-w)!important;
+    max-width:var(--fa-side-w)!important;
+    padding-left:clamp(8px,1vw,16px)!important;
+    padding-right:clamp(8px,1vw,16px)!important;
+}
+.fa-content-col{
+    flex:1 1 0!important;
+    min-width:0!important;
+    max-width:100%!important;
+}
+
+/* 统计页筛选：月份/天数由 form 均分，按钮按内容宽度 */
+.fa-stats-toolbar{
+    grid-template-columns:minmax(0,1fr) auto!important;
+    width:100%!important;
+    gap:clamp(8px,1vw,14px)!important;
+}
+.fa-stats-toolbar > .form{
+    grid-column:1!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    width:100%!important;
+    min-width:0!important;
+    max-width:none!important;
+    gap:clamp(8px,1vw,14px)!important;
+}
+.fa-stats-toolbar > .form > *{
+    width:100%!important;
+    min-width:0!important;
+}
+.fa-stats-toolbar > button{
+    width:auto!important;
+    min-width:88px!important;
+}
+
+/* 明细页筛选：四输入 + 三按钮全部按可用宽度均分 */
+.fa-records-filter{
+    grid-template-columns:repeat(7,minmax(0,1fr))!important;
+    width:100%!important;
+    gap:clamp(6px,.8vw,12px)!important;
+}
+.fa-records-filter > .form{
+    grid-column:1 / 5!important;
+    grid-template-columns:repeat(4,minmax(0,1fr))!important;
+    width:100%!important;
+    min-width:0!important;
+    max-width:none!important;
+}
+.fa-records-filter > .form > *{
+    width:100%!important;
+    min-width:0!important;
+}
+.fa-records-filter > button{
+    width:100%!important;
+    min-width:0!important;
+}
+
+/* 主标签页、图表区、指标卡不允许出现固定最小宽度 */
+.fa-main-tabs,
+.fa-main-tabs .tabitem,
+.fa-main-tabs .tabitem > .column{
+    min-width:0!important;
+    max-width:100%!important;
+}
+.fa-stats-charts,
+.fa-metric-grid,
+.fa-draft-body{
+    display:grid!important;
+    grid-template-columns:repeat(auto-fit,minmax(220px,1fr))!important;
+    gap:clamp(8px,1vw,16px)!important;
+    width:100%!important;
+    min-width:0!important;
+}
+.fa-stats-charts > .column,
+.fa-metric-grid > *{
+    min-width:0!important;
+}
+
+/* 聊天区：中屏起上下堆叠，取消双列挤压 */
+.fa-chat-console{
+    grid-template-columns:minmax(0,1fr) clamp(260px,30vw,364px)!important;
+    width:100%!important;
+    min-width:0!important;
+    margin-left:0!important;
+    margin-right:0!important;
+}
+.fa-chat-main,
+.fa-confirm-col{
+    min-width:0!important;
+    max-width:100%!important;
+}
+
+/* 弹层宽度不超过视口 */
+.fa-date-pop{
+    width:min(260px, calc(100vw - 24px))!important;
+    min-width:0!important;
+}
+
+@media (max-width:1100px){
+    .fa-chat-console{
+        grid-template-columns:1fr!important;
+    }
+    .fa-confirm-col{
+        border-left:0!important;
+        border-top:1px solid var(--fa-border)!important;
+    }
+}
+@media (max-width:900px){
+    :root{ --fa-side-w:64px; }
+    .fa-sidebar{
+        padding-left:8px!important;
+        padding-right:8px!important;
+    }
+    .fa-records-filter{
+        grid-template-columns:repeat(4,minmax(0,1fr))!important;
+    }
+    .fa-records-filter > .form{
+        grid-column:1 / -1!important;
+    }
+}
+@media (max-width:640px){
+    .fa-records-filter > .form{
+        grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    }
+    .fa-stats-toolbar > .form{
+        grid-template-columns:1fr 1fr!important;
+    }
+    .fa-stats-toolbar > button{
+        min-width:0!important;
+    }
+}
+
+/* ==================================================================
+   窄屏最终收口：输入栏换行、旧固定宽度 ID 失效、指标卡单列
+   ================================================================== */
+.fa-composer{
+    flex-wrap:wrap!important;
+    gap:6px!important;
+}
+.fa-composer > .block,
+.fa-composer > button{
+    min-width:0!important;
+}
+.fa-tip{
+    overflow-wrap:anywhere!important;
+}
+@media (max-width:1200px){
+    .fa-side-budget{
+        display:none!important;
+    }
+}
+@media (max-width:640px){
+    .fa-composer button{
+        min-width:36px!important;
+        flex:0 0 auto!important;
+    }
+    .fa-composer > .block{
+        flex:1 1 100%!important;
+    }
+    #stats-month-input,
+    #stats-days-input,
+    .fa-stats-toolbar > .form > *{
+        width:100%!important;
+        min-width:0!important;
+        max-width:none!important;
+    }
+    .fa-metric-grid{
+        grid-template-columns:1fr!important;
+    }
+    .fa-view-head,
+    .fa-view-head-title{
+        min-width:0!important;
+        overflow:hidden!important;
+    }
+}
+
+/* ==================================================================
+   v3.25 风格3「粉紫玻璃」视觉覆盖层
+   ------------------------------------------------------------------
+   来源：《风格3_UI设计结构与优化规范.md》 / 风格3_粉紫玻璃.html
+   原则：只改视觉属性（background / color / border-color /
+   border-radius / box-shadow / backdrop-filter），绝不改
+   width / height / flex / grid / margin / padding / position /
+   overflow / white-space / min-width 等布局属性，完整保留
+   v3.1~v3.24 已验证的防字体出格、防留白、屏幕自适应规则。
+   ================================================================== */
+:root,
+.gradio-container{
+    --fa-bg:#F7F4FF;
+    --fa-surface:rgba(255,255,255,.88);
+    --fa-surface-2:#F0ECFB;
+    --fa-ink:#3A3358;
+    --fa-ink-2:#524A70;
+    --fa-muted:#7E7796;
+    --fa-muted-2:#7E7796;
+    --fa-border:#E5DFF5;
+    --fa-brand-900:#4C3B7A;
+    --fa-brand-800:#5E4C8F;
+    --fa-brand-700:#7B62C9;
+    --fa-brand-600:#8B73D6;
+    --fa-brand-500:#9B84E0;
+    --fa-brand-300:#C7B4F2;
+    --fa-brand-50:#F0EBFC;
+    --fa-side-ink:#4A3F70;
+    --fa-side-muted:#7E7796;
+    --fa-side-group:#9B8FB5;
+    --fa-seal:#E86FA5;
+    --fa-over:#E86FA5;
+    --fa-over-fill:#E86FA5;
+    --fa-over-soft:#FDE8F2;
+    --fa-over-line:#F3BBD4;
+    --fa-income:#55B9A8;
+    --fa-success:#55B9A8;
+    --fa-success-soft:#E6F8F2;
+    --fa-warning:#D99A44;
+    --fa-warning-soft:#FFF1DD;
+    --fa-warning-line:#F0D0A0;
+    --fa-warning-fill:#D99A44;
+    --fa-pending-ink:#D99A44;
+    --fa-cat-food:#F6A5C0;
+    --fa-cat-transport:#A9BEF5;
+    --fa-cat-shopping:#C4A6EE;
+    --fa-cat-housing:#F6C98E;
+    --fa-cat-entertainment:#7FD8CC;
+    --fa-cat-medical:#F28FA8;
+    --fa-cat-education:#8FB8F0;
+    --fa-cat-other:#C2C8A8;
+    --font-title:"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+    --fa-shadow-sm:0 4px 12px rgba(140,115,200,.10);
+    --fa-shadow:0 10px 28px rgba(140,115,200,.10);
+    --fa-shadow-lg:0 12px 36px rgba(130,105,190,.14);
+}
+
+/* 背景：粉紫蓝三重渐变 + fixed（切页滚动时渐变不跟着动） */
+body{
+    background:
+        radial-gradient(circle at 12% 8%,#FFE6F2 0,transparent 32%),
+        radial-gradient(circle at 88% 12%,#E5E9FF 0,transparent 30%),
+        linear-gradient(145deg,#F9F5FF,#FFF6F8 55%,#F2F7FF)!important;
+    background-attachment:fixed!important;
+    color:var(--fa-ink)!important;
+}
+.gradio-container{
+    background:transparent!important;
+    color:var(--fa-ink)!important;
+}
+.fa-app-shell{background:transparent!important}
+
+/* 侧栏：深绿渐变 -> 半透明毛玻璃；只换视觉，尺寸/固定由前层负责 */
+.fa-sidebar{
+    background:rgba(255,255,255,.72)!important;
+    backdrop-filter:blur(16px);
+    -webkit-backdrop-filter:blur(16px);
+    border:1px solid rgba(255,255,255,.9)!important;
+    border-radius:24px!important;
+    box-shadow:0 12px 36px rgba(130,105,190,.12)!important;
+    color:#4A3F70!important;
+}
+.fa-sidebar-title{font-family:var(--font-title)!important;color:#4C3B7A!important}
+.fa-sidebar-sub,
+.fa-side-budget-label span,
+.fa-side-budget-meta,
+.fa-side-budget-meta>span,
+.fa-side-budget-note,
+.fa-nav-group,
+.fa-account-sub{color:#7E7796!important}
+.fa-sidebar-logo{
+    background:linear-gradient(135deg,#F19CC2,#A98AE0)!important;
+    color:#fff!important;
+}
+.fa-side-budget{
+    background:rgba(255,255,255,.78)!important;
+    border:1px solid #fff!important;
+    border-radius:18px!important;
+    box-shadow:0 6px 18px rgba(130,105,190,.10)!important;
+}
+.fa-side-ring span{background:#fff!important}
+.fa-side-budget-bar{border-radius:999px!important}
+.fa-nav-badge{background:#E86FA5!important}
+.fa-side-account{border-top-color:rgba(130,105,190,.18)!important}
+.fa-account-avatar{background:#C7B4F2!important;color:#3E2F63!important}
+
+/* 导航按钮：Gradio 选中态是 .lg.primary，未选中是 .lg.secondary */
+.fa-sidebar-btn{
+    border:0!important;
+    border-radius:14px!important;
+    color:#625A82!important;
+    background:transparent!important;
+    box-shadow:none!important;
+}
+.fa-sidebar-btn.lg.primary{
+    background:linear-gradient(90deg,#F7B8D2,#C7B4F2)!important;
+    color:#3E2F63!important;
+    box-shadow:0 6px 16px rgba(200,150,220,.28)!important;
+}
+.fa-sidebar-btn.lg.secondary{
+    background:transparent!important;
+    color:#625A82!important;
+}
+
+/* 内容列与统一玻璃卡片 */
+.fa-content-col{
+    background:rgba(255,255,255,.58)!important;
+    backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
+    border:1px solid rgba(255,255,255,.9)!important;
+    border-radius:24px!important;
+    box-shadow:0 12px 36px rgba(130,105,190,.10)!important;
+}
+.fa-panel,.fa-chat-console,.fa-confirm-col,.fa-draft,.fa-today,
+.fa-chart-box,.fa-metric,.fa-table-wrap,.fa-budget-item,
+.fa-demo-card,.fa-flow-panel,.fa-pager,
+.fa-banner,.fa-chart,.fa-attach-panel,.fa-voice-panel,.fa-empty{
+    background:rgba(255,255,255,.82)!important;
+    border:1px solid rgba(255,255,255,.95)!important;
+    border-radius:20px!important;
+    box-shadow:0 10px 28px rgba(140,115,200,.10)!important;
+    backdrop-filter:blur(10px);
+    -webkit-backdrop-filter:blur(10px);
+}
+.fa-view-title{font-family:var(--font-title)!important;color:#4A3B75!important}
+.fa-view-crumb,.fa-view-crumb *{color:#8E88A5!important}
+.fa-section-title{font-family:var(--font-title)!important;color:#4A3B75!important}
+.fa-banner{border-radius:14px!important;box-shadow:0 6px 16px rgba(180,120,190,.10)!important}
+
+/* 对话区：左列/右列拼接，日志粉紫淡底，气泡按风格3描边 */
+.fa-chat-main{border-radius:20px 0 0 20px!important}
+.fa-confirm-col{
+    border-left:1px solid #EDE6F8!important;
+    border-radius:0 20px 20px 0!important;
+    background:rgba(252,249,255,.72)!important;
+}
+.fa-chat-log{
+    border-radius:16px!important;
+    background:linear-gradient(135deg,#F7F3FF,#FFF5FA)!important;
+    border:1px solid #EDE6F8!important;
+}
+.fa-chat .message-row.bot-row .message.message,
+.fa-chat .message-row.bot .message .message{
+    border-radius:16px!important;
+    background:#fff!important;
+    border-top:1px solid #EDE6F8!important;
+    border-right:1px solid #EDE6F8!important;
+    border-bottom:1px solid #EDE6F8!important;
+    border-left:4px solid #C7B4F2!important;
+    box-shadow:0 4px 14px rgba(140,115,200,.08)!important;
+    color:#3A3358!important;
+}
+.fa-chat .message-row.user .message .message{
+    border-radius:16px!important;
+    background:linear-gradient(135deg,#F19CC2,#A98AE0)!important;
+    border:0!important;
+    color:#fff!important;
+    box-shadow:0 6px 16px rgba(190,130,210,.24)!important;
+}
+.fa-chat .message-row.user .message .message *{color:#fff!important}
+.fa-example-chip{
+    border-radius:999px!important;
+    background:#F6F1FF!important;
+    border-color:#E6DDF7!important;
+    color:#6A5C8F!important;
+}
+.fa-composer{
+    border-radius:16px!important;
+    background:rgba(255,255,255,.9)!important;
+    border-color:#E6DFF5!important;
+}
+.fa-draft::before{display:none!important}
+.fa-draft .fa-field-row{border-bottom:1px dashed #E6DFF5!important}
+
+/* 按钮：Gradio 6 类名 .lg.primary / .lg.secondary / .lg.stop */
+.fa-toolbar button.lg.primary,
+.fa-confirm-col button.lg.primary,
+.fa-draft-body button.lg.primary,
+.fa-page-nav button.lg.primary,
+.fa-batch-actions button.lg.primary,
+.fa-flow-panel button.lg.primary,
+button.lg.primary:not(.fa-sidebar-btn){
+    background:linear-gradient(135deg,#F19CC2,#A98AE0)!important;
+    border:0!important;
+    color:#fff!important;
+    border-radius:999px!important;
+    box-shadow:0 6px 16px rgba(190,130,210,.28)!important;
+}
+button.lg.secondary:not(.fa-sidebar-btn){
+    border-radius:999px!important;
+    background:rgba(255,255,255,.9)!important;
+    color:#7B62C9!important;
+    border:1px solid #E1D7F4!important;
+    box-shadow:none!important;
+}
+button.lg.stop{
+    border-radius:999px!important;
+    background:rgba(255,255,255,.9)!important;
+    color:#D96798!important;
+    border:1px solid #F4CDE0!important;
+    box-shadow:none!important;
+}
+
+/* 输入 / 表格 / 分页 / 徽章 / 提示 */
+.fa-field input,.fa-field select,.fa-field textarea,
+.fa-date-trigger,.fa-date-value{
+    border-radius:12px!important;
+    border:1px solid #E6DFF5!important;
+    background:rgba(255,255,255,.9)!important;
+    color:#3A3358!important;
+}
+.fa-table{border-radius:14px!important}
+.fa-table th{background:#F7F3FF!important;border-bottom:1px solid #E6DFF5!important;color:#4A3B75!important}
+.fa-table td{border-bottom:1px solid #F0EAF8!important;color:#3A3358!important}
+.fa-table tbody tr:hover{background:#F8F4FF!important}
+.fa-pager button{border-radius:12px!important;border:1px solid #E6DFF5!important;background:#fff!important;color:#6A5C8F!important}
+.fa-badge{border-radius:999px!important}
+.fa-metric-value{color:#4A3B75!important}
+.fa-metric-label,.fa-metric-hint{color:#7E7796!important}
+.fa-chart-canvas{border-radius:14px!important;background:rgba(248,245,255,.7)!important}
+.fa-legend>div{border-radius:10px!important}
+.fa-bar{border-radius:999px!important;border:0!important;background:#F0EAF8!important}
+.fa-bar-fill{border-radius:999px!important}
+.fa-budget-alert{border-radius:12px!important}
+.fa-tip{
+    border-radius:14px!important;
+    background:rgba(247,243,255,.85)!important;
+    border-left:4px solid #C7B4F2!important;
+    color:#5B527D!important;
+}
+.fa-bottom-tip{background:rgba(255,255,255,.72)!important;border-top:1px solid #EDE6F8!important}
+
+/* 指标卡 / 图表卡顶部粉紫渐隐条 */
+.fa-metric{overflow:hidden}
+.fa-metric::after{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:linear-gradient(90deg,#F6A5C0,#A9BEF5);z-index:1}
+.fa-chart-box{overflow:hidden}
+.fa-chart-box::before{content:"";display:block;height:4px;margin:-14px -15px 12px;background:linear-gradient(90deg,#F6A5C0,#A9BEF5)}
+
+/* 窄屏堆叠时右列改为顶部分隔线，避免横向边线残留 */
+@media (max-width:1100px){
+    .fa-confirm-col{
+        border-top:1px solid #EDE6F8!important;
+        border-left:0!important;
+        border-radius:0 0 20px 20px!important;
+    }
+    .fa-chat-main{border-radius:20px 20px 0 0!important}
+}
+
+/* ==================================================================
+   v3.25 补丁：Gradio .contain 作用域下的高特异性圆角纠正
+   ------------------------------------------------------------------
+   现象：草稿卡/提示条圆角仍为 0、导航按钮 10px，因为前层
+   `.fa-confirm-col .fa-draft` / `.fa-sidebar button` 被 Gradio 加
+   `.contain` 前缀后特异性高于覆盖层的单层选择器。此处用重复类
+   提升特异性并后置，只改圆角（视觉属性），不动任何布局尺寸。
+   ================================================================== */
+.fa-confirm-col .fa-draft.fa-draft,
+.fa-confirm-col .fa-today.fa-today{
+    border-radius:20px!important;
+}
+.fa-confirm-col .fa-tip.fa-tip,
+.fa-tip.fa-tip{
+    border-radius:14px!important;
+}
+.fa-sidebar .fa-sidebar-btn.fa-sidebar-btn{
+    border-radius:14px!important;
+}
+
+/* 窄侧栏（901~1200px）品牌区改纵向堆叠：logo 与文字各占一行，
+   文字 white-space:nowrap 防「记账小助手」竖排出框。
+   900px 以下仍走图标模式（文字已 display:none），不受影响。 */
+@media (min-width:901px) and (max-width:1200px){
+    .fa-sidebar-brand{
+        flex-direction:column!important;
+        align-items:center!important;
+        gap:6px!important;
+    }
+    .fa-sidebar-brand>div:last-child{
+        width:100%!important;
+        text-align:center!important;
+    }
+    .fa-sidebar-title,
+    .fa-sidebar-sub{
+        white-space:nowrap!important;
+    }
+}
+
+/* ==================================================================
+   v3.25 补丁 2：窄屏（≤900px）侧栏纯图标模式字体出格修复
+   ------------------------------------------------------------------
+   现象：Gradio 6 侧栏按钮文字是纯文本节点（非 <span>），原规则
+   `.fa-sidebar-btn span{display:none}` 命中不到，导致 900px 以下
+   侧栏收窄到 64px 后，4 字标签在 48px 按钮内竖排出框。
+   修法：用高特异性把 font-size 压到 0 隐藏文本节点；图标是
+   `::before` 的 -webkit-mask-image 绘制，不受 font-size 影响，保留。
+   ================================================================== */
+@media (max-width:900px){
+    /* 注意：Gradio 会给 css 参数里每条规则自动加 `.gradio-container.X .contain`
+       前缀，选择器里不要再写 .gradio-container/.contain，否则变成双层匹配不到。 */
+    .fa-sidebar .fa-sidebar-btn.fa-sidebar-btn{
+        font-size:0!important;
+    }
+}
+
+/* ==================================================================
+   v3.25 补丁 3：预算卡金额被 100% 圆环遮挡（中等视口 1201~1440px）
+   ------------------------------------------------------------------
+   现象：侧栏在 1300px 左右收窄，预算卡 label 仅 76px，而「¥6,091.03」
+   在 20px 字号下需 89px，被 label 的 overflow:hidden 裁掉末两位，
+   视觉上像被右上角圆环压住。1600px 不受影响。
+   修法：仅在 1440px 以下收紧 padding/gap、字号用 clamp 随视口缩放、
+   圆环 42→36px，腾出空间让金额完整显示。大屏（>1440px）零改动。
+   ================================================================== */
+@media (min-width:1201px) and (max-width:1440px){
+    .fa-side-budget{padding:12px!important}
+    .fa-side-budget-top{gap:6px!important}
+    .fa-side-budget-top b{font-size:clamp(15px,1.2vw,20px)!important}
+    .fa-side-ring{width:36px!important;height:36px!important;flex:0 0 36px!important}
+    .fa-side-ring::before{width:28px!important;height:28px!important}
+    .fa-side-ring span{width:28px!important;height:28px!important;font-size:9.5px!important}
+}
+
+/* ==================================================================
+   v3.25 补丁 4：草稿「确认入库 / 放弃草稿」按钮首屏不可见
+   ------------------------------------------------------------------
+   现象：右栏确认列 overflow:auto 有固定高度，草稿解析后内容
+   （草稿卡 275px + 表单 405px）超出列高，按钮落在 y≈907（视口 900），
+   用户以为「没有确认入库」这一块。
+   修法：把只读草稿卡压成两列紧凑排版（同时更贴近效果图），省出约
+   41px，让按钮回到正常文档流位置、进入首屏。不用 sticky 浮层，
+   避免遮挡下方备注输入框。状态逻辑与其他字段不动。
+   ================================================================== */
+.fa-confirm-col{padding-top:6px!important;padding-bottom:6px!important}
+.fa-confirm-col .fa-draft{padding:8px 12px!important}
+.fa-confirm-col .fa-draft .fa-draft-body{
+    display:grid!important;
+    grid-template-columns:1fr 1fr!important;
+    gap:2px 10px!important;
+}
+.fa-confirm-col .fa-draft .fa-field-row{
+    padding:2px 0!important;
+    min-height:0!important;
+    font-size:12px!important;
+}
+.fa-confirm-col .fa-draft-amount{padding:4px!important;min-height:0!important}
+.fa-confirm-col .fa-draft-amount .fa-amount{font-size:20px!important}
+.fa-confirm-col .fa-tip{margin-top:6px!important;padding:7px 8px!important}
+.fa-confirm-col .fa-draft-body{margin-top:2px!important}
+
+/* ==================================================================
+   v3.26 对齐风格3效果图：容器宽度 / 字体 / 间距
+   ------------------------------------------------------------------
+   参照《风格3_粉紫玻璃.html》风格覆盖层（第 330~406 行）的实测值。
+   前一版网页容器被锁在 1440px + clamp 内边距，侧栏 232px，
+   标题 21px，对话字 12.5px，指标数字 30px；效果图分别是
+   不限宽 + 16px、214px、24px、约 14px、34px，因此网页显得局促。
+   本层只在 ≥1201px 宽屏生效，窄屏（≤1200px）保留原有已验证的
+   自适应规则；所有尺寸沿用效果图的固定值，不用魔法数字估算高度。
+   ================================================================== */
+@media (min-width:1201px){
+    /* 容器：取消 1440 上限，把内边距统一交给 .gradio-container，
+       避免 container 32px + content 8px 形成双重留白。 */
+    .gradio-container{
+        max-width:none!important;
+        padding:16px!important;
+    }
+    .fa-app-shell{
+        gap:16px!important;
+        min-height:calc(100vh - 32px)!important;
+    }
+    .fa-sidebar{
+        flex:0 0 214px!important;
+        width:214px!important;
+        min-width:214px!important;
+        max-width:214px!important;
+        height:calc(100vh - 32px)!important;
+        top:16px!important;
+        padding:20px 14px!important;
+    }
+    .fa-sidebar-logo{width:40px!important;height:40px!important;font-size:20px!important}
+    .fa-sidebar-title{font-size:18px!important;white-space:nowrap!important}
+    .fa-sidebar-sub{font-size:12px!important;white-space:nowrap!important}
+    .fa-content-col{
+        padding:0!important;
+        gap:8px!important;
+        min-height:calc(100vh - 32px)!important;
+    }
+    .fa-view-head{padding:16px 22px 8px!important}
+    .fa-view-head>.fa-view-head-title .fa-view-title{font-size:24px!important}
+    .fa-page{padding:14px 22px 26px!important}
+    .fa-chat-console{grid-template-columns:minmax(0,1fr) 340px!important}
+    /* 高度沿用已验证的 238px 视图头基线：本层顶部省 22px、
+       页面内边距多 14px，净变化约 8px，238px 仍留有余量。 */
+    .fa-view-chat-shell .fa-chat-console{
+        height:clamp(430px,calc(100vh - 238px),880px)!important;
+    }
+}
+
+/* 字体与间距：宽屏放开后同步放大，消除"网页字小、卡片挤"的观感。
+   仍用 !important 后置覆盖前层 12.5px / 30px 等旧值；窄屏不命中。 */
+@media (min-width:1201px){
+    .gradio-container{line-height:1.65!important}
+    .fa-chat-console{--fa-chat-fs:13.5px!important}
+    .fa-confirm-col{--fa-draft-fs:13.5px!important}
+    .fa-chat .message .message{font-size:13.5px!important;line-height:1.6!important}
+    .fa-section-title{font-size:17px!important}
+    .fa-metric-value{font-size:34px!important}
+    .fa-table{font-size:13px!important}
+    .fa-panel{padding:15px 16px!important}
+    .fa-toolbar{gap:11px!important;margin-bottom:14px!important}
+    .fa-metric-grid{gap:13px!important;margin-bottom:15px!important}
+    .fa-stats-charts{gap:14px!important}
+    .fa-metric{padding:14px 16px!important}
+    .fa-chart-box{padding:14px 15px!important}
+    .fa-chat-log{padding:10px 11px!important;gap:9px!important}
+    .fa-example-chips{gap:5px!important;margin:8px 0 7px!important}
+}
+
+/* ==================================================================
+   v4.0 · 阶段 1：ledger- 三栏骨架（仅布局，不动视觉与功能）
+   ------------------------------------------------------------------
+   实测 Gradio 6.32 的 CSS 注入机制（2026-12-01 验证）：
+   1. 顶层规则注入两份：原样版 + `.gradio-container.6-32-0 .contain` 前缀版。
+   2. @media 内只注入前缀版。
+   3. .gradio-container 是 .contain 的祖先，前缀版永远命不中它——
+      这就是 v3.26 写在 @media 里的 max-width:none 失效的根因。
+      => 所有针对根容器/高度传递链的规则一律写顶层，不进 @media。
+   4. 旧 fa-* 规则大量 !important，新层用双类名 + !important 提特异性覆盖。
+   5. 全部 fa-* 钩子原样保留（8 段 JS 依赖它们），本段只新增 ledger-* 规则。
+   ================================================================== */
+
+/* --- 高度传递链：根容器占满视口，逐层向下传递且不溢出（顶层，勿移入 @media） --- */
+.gradio-container{
+    max-width:none!important;width:100%!important;
+    height:100vh!important;min-height:0!important;
+    margin:0!important;padding:0!important;overflow:hidden!important;
+}
+.gradio-container > .main,
+.gradio-container .wrap,
+.gradio-container .contain{
+    flex:1 1 auto!important;min-width:0!important;min-height:0!important;
+    height:100%!important;overflow:hidden!important;
+}
+.gradio-container .contain > .column{
+    min-width:0!important;min-height:0!important;height:100%!important;overflow:hidden!important;
+}
+
+/* --- 三栏总骨架 --- */
+.ledger-shell.ledger-shell{
+    display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;
+    align-items:stretch!important;
+    width:100%!important;max-width:none!important;min-width:0!important;
+    height:100%!important;min-height:0!important;
+    margin:0!important;padding:0!important;gap:0!important;
+    overflow:hidden!important;
+}
+
+/* --- 左栏：固定 214px，独立滚动 --- */
+.ledger-side.ledger-side{
+    flex:0 0 214px!important;
+    width:214px!important;min-width:214px!important;max-width:214px!important;
+    height:100%!important;min-height:0!important;align-self:stretch!important;
+    position:relative!important;top:auto!important;left:auto!important;
+    overflow-y:auto!important;overflow-x:hidden!important;
+}
+
+/* --- 中栏：占满剩余宽度，纵向排列，内部滚动 --- */
+.ledger-main.ledger-main{
+    flex:1 1 0!important;
+    width:auto!important;min-width:0!important;max-width:none!important;
+    height:100%!important;min-height:0!important;
+    display:flex!important;flex-direction:column!important;
+    margin:0!important;padding:0!important;gap:0!important;
+    overflow-y:auto!important;overflow-x:hidden!important;
+}
+
+/* --- 中栏内 Tabs 高度链 --- */
+.ledger-main .fa-main-tabs{flex:1 1 0!important;min-height:0!important;overflow:hidden!important}
+.ledger-main .fa-main-tabs .tabitem{min-height:0!important;overflow:hidden!important}
+.ledger-main .fa-main-tabs .tabitem > .column{min-height:0!important;height:100%!important;overflow:hidden!important}
+
+/* --- 对话控制台：中栏 flex:1 + 右栏固定，独立滚动 --- */
+.ledger-console.ledger-console{
+    display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;
+    flex:1 1 0!important;min-width:0!important;min-height:0!important;
+    height:auto!important;margin:0!important;padding:0!important;gap:0!important;
+    overflow:hidden!important;
+}
+
+/* --- 对话区：flex:1; min-width:0 --- */
+.ledger-center.ledger-center{
+    flex:1 1 0!important;min-width:0!important;min-height:0!important;
+    height:100%!important;
+    display:flex!important;flex-direction:column!important;
+    overflow:hidden!important;
+}
+
+/* --- 草稿栏：固定 340px，独立滚动 --- */
+.ledger-draft.ledger-draft{
+    flex:0 0 340px!important;
+    width:340px!important;min-width:340px!important;max-width:340px!important;
+    height:100%!important;min-height:0!important;
+    overflow-y:auto!important;overflow-x:hidden!important;
+}
+
+/* --- 窄屏降级：组件选择器被加前缀后仍能命中（组件在 .contain 内） --- */
+@media (max-width:1100px){
+    .ledger-side.ledger-side{flex-basis:180px!important;width:180px!important;min-width:180px!important;max-width:180px!important}
+    .ledger-draft.ledger-draft{flex-basis:280px!important;width:280px!important;min-width:280px!important;max-width:280px!important}
+}
+@media (max-width:820px){
+    .ledger-console.ledger-console{flex-direction:column!important;overflow-y:auto!important}
+    .ledger-center.ledger-center{flex:0 0 auto!important;min-height:420px!important}
+    .ledger-draft.ledger-draft{flex:0 0 auto!important;width:100%!important;min-width:0!important;max-width:none!important}
+}
+
+/* --- 阶段1 补丁：Gradio tabitem > .column 默认非 flex，flex:1 撑不开，console 塌成 2px ---
+   阶段5 修正：原规则对所有 tabitem 强制 display:flex，覆盖了未选中页签的
+   inline `display:none`，导致切页后所有页签仍占位、内容停留在第一页。
+   这里只命中当前显示的页签（style 含 display:flex），未选中页签显式隐藏。 */
+.ledger-main .fa-main-tabs .tabitem:not([style*="display: none"]){display:flex!important;flex-direction:column!important;height:100%!important}
+.ledger-main .fa-main-tabs .tabitem[style*="display: none"]{display:none!important}
+.ledger-main .fa-main-tabs .tabitem > .column{display:flex!important;flex-direction:column!important;flex:1 1 0!important}
+.ledger-console.ledger-console{flex:1 1 auto!important;min-height:0!important}
+
+/* ==================================================================
+   v4.0 · 阶段 2：ledger- 左侧栏粉紫浅色视觉
+   ------------------------------------------------------------------
+   只改视觉，不动布局/功能。保留 fa-* 钩子（8 段 JS 依赖）。
+   配色取自《风格3_粉紫玻璃.html》风格覆盖层 :root（第 332 行）。
+   窄屏竖排根因：品牌文字容器宽仅 96px + 副标题 9 字 ≈99px 溢出；
+   且旧规则把预算卡 display:none。本层用 ledger-side 后代高特异性修复。
+   ================================================================== */
+
+/* --- 左栏容器：粉紫浅色玻璃卡 --- */
+.ledger-side.ledger-side{
+    background:linear-gradient(165deg,rgba(255,255,255,.94) 0%,rgba(246,241,255,.92) 100%)!important;
+    border:1px solid rgba(255,255,255,.95)!important;
+    border-radius:22px!important;
+    box-shadow:0 10px 34px rgba(123,98,201,.12)!important;
+    color:#4C3B7A!important;
+    padding:18px 14px!important;
+}
+
+/* --- 品牌区：logo 粉紫渐变 + 文字深紫，窄屏防溢出 --- */
+.ledger-side .fa-sidebar-brand{
+    flex-direction:row!important;
+    align-items:center!important;
+    justify-content:flex-start!important;
+    gap:10px!important;
+    min-width:0!important;
+    padding:2px 2px 14px!important;
+    margin-bottom:8px!important;
+    border-bottom:1px solid rgba(195,180,238,.4)!important;
+}
+.ledger-side .fa-sidebar-logo{
+    width:40px!important;height:40px!important;flex:0 0 40px!important;
+    border-radius:13px!important;
+    background:linear-gradient(135deg,#F19CC2,#A98AE0)!important;
+    color:#fff!important;
+    font-size:20px!important;
+    box-shadow:0 4px 12px rgba(233,111,165,.28)!important;
+}
+.ledger-side .fa-sidebar-brand>div:last-child{
+    min-width:0!important;
+    width:auto!important;
+    text-align:left!important;
+    flex:1 1 0!important;
+    overflow:hidden!important;
+}
+.ledger-side .fa-sidebar-title{
+    font-family:var(--font-title)!important;
+    font-size:19px!important;
+    font-weight:700!important;
+    color:#4C3B7A!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+    line-height:1.3!important;
+}
+.ledger-side .fa-sidebar-sub{
+    font-size:11.5px!important;
+    color:#8B7FAB!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+    line-height:1.35!important;
+    margin-top:2px!important;
+}
+
+/* --- 分组标签 --- */
+.ledger-side .fa-nav-group{
+    color:#9589B5!important;
+    font-size:10.5px!important;
+    letter-spacing:.14em!important;
+    font-weight:600!important;
+    margin:12px 0 4px!important;
+    padding-left:10px!important;
+}
+
+/* --- 导航按钮：淡紫底 + 选中粉紫渐变 --- */
+.ledger-side .fa-sidebar-btn.fa-sidebar-btn{
+    border:0!important;
+    border-radius:13px!important;
+    color:#625A82!important;
+    background:transparent!important;
+    box-shadow:none!important;
+    font-size:13.5px!important;
+    min-height:40px!important;
+    margin:3px 0!important;
+    padding:8px 12px!important;
+    transition:background .18s,color .18s,box-shadow .18s!important;
+}
+.ledger-side .fa-sidebar-btn.fa-sidebar-btn:hover{
+    background:rgba(195,180,238,.18)!important;
+    color:#4C3B7A!important;
+}
+.ledger-side .fa-sidebar-btn.primary.fa-sidebar-btn,
+.ledger-side .fa-sidebar-btn.fa-sidebar-btn.primary{
+    background:linear-gradient(135deg,#E86FA5,#A98AE0)!important;
+    color:#fff!important;
+    box-shadow:0 5px 14px rgba(233,111,165,.3)!important;
+}
+
+/* --- 预算小卡：恢复显示 + 粉紫卡面 + 金额防压 --- */
+.ledger-side .fa-side-budget.fa-side-budget{
+    display:block!important;
+    background:rgba(255,255,255,.9)!important;
+    border:1px solid #fff!important;
+    border-radius:16px!important;
+    box-shadow:0 6px 18px rgba(139,115,214,.12)!important;
+    padding:12px!important;
+    margin:4px 0 12px!important;
+}
+.ledger-side .fa-side-budget-label span{color:#7E7796!important;font-size:11px!important}
+.ledger-side .fa-side-budget-label b{
+    color:#4C3B7A!important;
+    font-size:16px!important;
+    white-space:nowrap!important;
+}
+.ledger-side .fa-side-ring{
+    width:36px!important;height:36px!important;flex:0 0 36px!important;
+}
+.ledger-side .fa-side-ring::before,
+.ledger-side .fa-side-ring span{width:28px!important;height:28px!important}
+.ledger-side .fa-side-ring span{font-size:9.5px!important}
+.ledger-side .fa-side-budget-meta i{color:#9A92B5!important;font-size:10.5px!important}
+.ledger-side .fa-side-budget-meta b{color:#625A82!important;font-size:11.5px!important}
+
+/* --- 账户区 --- */
+.ledger-side .fa-side-account{
+    border-top-color:rgba(195,180,238,.45)!important;
+    margin-top:auto!important;
+    padding-top:12px!important;
+}
+.ledger-side .fa-account-avatar{
+    background:linear-gradient(135deg,#F19CC2,#C3B4EE)!important;
+    color:#4C3B7A!important;
+    border:0!important;
+    flex:0 0 30px!important;
+}
+.ledger-side .fa-account-name{color:#4C3B7A!important;font-size:12.5px!important}
+.ledger-side .fa-account-sub{color:#9A92B5!important;font-size:11px!important}
+
+/* --- 窄屏：收窄栏宽，品牌改纵向但文字仍 nowrap 不竖排 --- */
+@media (min-width:901px) and (max-width:1200px){
+    .ledger-side .fa-sidebar-brand{flex-direction:column!important;gap:6px!important;padding:2px 2px 12px!important}
+    .ledger-side .fa-sidebar-brand>div:last-child{width:100%!important;text-align:center!important;flex:0 0 auto!important}
+    .ledger-side .fa-sidebar-title{font-size:16px!important}
+    .ledger-side .fa-sidebar-sub{font-size:10.5px!important}
+}
+
+/* --- 阶段2 补丁：≤900px 走纯图标模式，覆盖阶段1 的 180px 固定宽 --- */
+@media (max-width:900px){
+    .ledger-side.ledger-side{
+        flex:0 0 64px!important;width:64px!important;min-width:64px!important;max-width:64px!important;
+        padding:16px 8px!important;align-items:center!important;
+    }
+    .ledger-side .fa-sidebar-btn.fa-sidebar-btn{
+        font-size:0!important;justify-content:center!important;padding:10px 0!important;min-height:44px!important;
+    }
+    .ledger-side .fa-sidebar-brand{padding:2px 0 12px!important;justify-content:center!important}
+}
+
+/* --- 阶段2 补丁2：≤900px 纯图标栏放不下预算卡，隐藏它（保留组件与事件） --- */
+@media (max-width:900px){
+    .ledger-side .fa-side-budget.fa-side-budget{display:none!important}
+}
+
+/* ==================================================================
+   v4.0 · 阶段 3：ledger- 中间对话区粉紫浅色视觉
+   ------------------------------------------------------------------
+   只改视觉，不动布局骨架/功能。保留 fa-* 钩子（8 段 JS 依赖）。
+   配色取自《风格3_粉紫玻璃.html》风格覆盖层。
+   640 档竖排根因：底部提示条 .fa-tip 的 overflow-wrap:anywhere 把
+   「午饭18」等关键词逐字拆行；composer 的 flex-wrap:wrap 让按钮散架。
+   本层用 ledger-center 后代 + fa-content-col 底栏高特异性覆盖。
+   高度链规则写顶层（勿移入 @media，Gradio 会加 .contain 前缀致命不中）。
+   ================================================================== */
+
+/* --- 对话区高度链：Chatbot 用 flex 撑满，去掉魔法数字 --- */
+.ledger-center .fa-chat.fa-chat{
+    flex:1 1 auto!important;
+    height:auto!important;min-height:0!important;max-height:none!important;
+    overflow-y:auto!important;overflow-x:hidden!important;
+}
+.ledger-center .fa-chat .bubble-wrap{gap:10px!important}
+
+/* --- 对话区容器：淡粉紫玻璃底 --- */
+.ledger-center.ledger-center{
+    background:linear-gradient(160deg,rgba(255,255,255,.72) 0%,rgba(247,242,255,.55) 100%)!important;
+}
+
+/* --- 消息气泡：bot 白卡 + 粉紫左边框；user 粉紫渐变 --- */
+.ledger-center .fa-chat .message-row.bot-row .message.message,
+.ledger-center .fa-chat .message-row.bot .message .message{
+    border-radius:16px!important;
+    background:rgba(255,255,255,.96)!important;
+    border:1px solid #EDE6F8!important;
+    border-left:4px solid #C7B4F2!important;
+    box-shadow:0 4px 14px rgba(140,115,200,.10)!important;
+    color:#3A3358!important;
+    font-size:13.5px!important;
+    line-height:1.65!important;
+}
+.ledger-center .fa-chat .message-row.user .message .message,
+.ledger-center .fa-chat .message-row.user-row .message .message{
+    border-radius:16px!important;
+    background:linear-gradient(135deg,#F19CC2,#A98AE0)!important;
+    border:0!important;
+    color:#fff!important;
+    box-shadow:0 6px 16px rgba(190,130,210,.24)!important;
+    font-size:13.5px!important;
+    line-height:1.65!important;
+}
+.ledger-center .fa-chat .message-row.user .message .message *{color:#fff!important}
+
+/* --- 区头标题 --- */
+.ledger-center .fa-chat-head .fa-section-desc{color:#8B7FAB!important;font-size:11.5px!important}
+
+/* --- 示例 chips：粉紫胶囊、单行、防溢出 --- */
+.ledger-center .fa-example-chips.fa-example-chips{
+    flex-wrap:wrap!important;
+    gap:6px!important;
+    padding:8px 2px!important;
+    margin:0 0 6px!important;
+    overflow:visible!important;
+}
+.ledger-center .fa-example-chip.fa-example-chip{
+    flex:0 0 auto!important;
+    white-space:nowrap!important;
+    border-radius:999px!important;
+    background:rgba(246,241,255,.9)!important;
+    border:1px solid #E6DDF7!important;
+    color:#6A5C8F!important;
+    font-size:11.5px!important;
+    padding:3px 10px!important;
+    min-height:24px!important;
+}
+
+/* --- 输入条：粉紫白底圆角、按钮不散架 --- */
+.ledger-center .fa-composer-wrap.fa-composer-wrap{
+    margin:6px 2px 8px!important;
+}
+.ledger-center .fa-composer.fa-composer{
+    flex-wrap:nowrap!important;
+    gap:7px!important;
+    padding:6px 8px!important;
+    border:1px solid #E6DFF5!important;
+    border-radius:16px!important;
+    background:rgba(255,255,255,.94)!important;
+    box-shadow:0 4px 16px rgba(140,115,200,.08)!important;
+}
+.ledger-center .fa-composer .fa-icon-btn.fa-icon-btn{
+    flex:0 0 auto!important;
+    border-radius:11px!important;
+}
+.ledger-center .fa-composer .fa-plus-btn.fa-plus-btn,
+.ledger-center .fa-composer .fa-voice-btn.fa-voice-btn{
+    background:rgba(246,241,255,.9)!important;
+    border:1px solid #E6DDF7!important;
+}
+.ledger-center .fa-composer .fa-send-btn.fa-send-btn{
+    background:linear-gradient(135deg,#E86FA5,#A98AE0)!important;
+    border:0!important;
+    box-shadow:0 4px 12px rgba(233,111,165,.28)!important;
+}
+.ledger-center .fa-composer-input input::placeholder{color:#A89DC4!important}
+
+/* --- 底部提示条：粉紫浅色 + 关键词单行不竖排 --- */
+.fa-content-col .fa-bottom-tip.fa-bottom-tip{
+    background:rgba(255,255,255,.8)!important;
+    border-top:1px solid #EDE6F8!important;
+    padding:8px 14px!important;
+}
+.fa-content-col .fa-bottom-tip .fa-tip.fa-tip{
+    overflow-wrap:normal!important;
+    word-break:normal!important;
+    white-space:normal!important;
+    border-left:4px solid #C7B4F2!important;
+    background:rgba(247,243,255,.9)!important;
+    border-radius:12px!important;
+    color:#5B527D!important;
+    font-size:12px!important;
+    line-height:1.6!important;
+}
+.fa-content-col .fa-bottom-tip .fa-tip-key.fa-tip-key{
+    white-space:nowrap!important;
+    color:#7B62C9!important;
+    font-weight:700!important;
+}
+
+/* --- 窄屏：提示条关键词允许整词换行，但不逐字拆 --- */
+@media (max-width:700px){
+    .fa-content-col .fa-bottom-tip .fa-tip.fa-tip{font-size:11.5px!important;line-height:1.7!important}
+    .ledger-center .fa-composer.fa-composer{gap:5px!important;padding:5px 6px!important}
+    .ledger-center .fa-composer .fa-icon-btn.fa-icon-btn{min-width:32px!important;width:32px!important;height:32px!important}
+}
+
+/* --- 阶段3 补丁：底部提示条 .fa-tip 是 flex，文本节点与 <b> 各自成 item 导致窄屏拆成窄列；
+       改为 block 让文本流式换行，关键词仍整词不拆 --- */
+.fa-content-col .fa-bottom-tip .fa-tip.fa-tip{
+    display:block!important;
+}
+
+/* ==================================================================
+   v4.0 · 阶段 4：ledger- 右侧草稿确认卡粉紫浅色视觉
+   ------------------------------------------------------------------
+   只改视觉，不动布局骨架/功能。保留 fa-* 钩子（8 段 JS 依赖）。
+   配色取自《风格3_粉紫玻璃.html》风格覆盖层。
+   全部规则挂 .ledger-draft 后代，双类名提特异性覆盖旧 fa-* 视觉。
+   ================================================================== */
+
+/* --- 右栏容器：淡粉紫玻璃底 --- */
+.ledger-draft.ledger-draft{
+    background:linear-gradient(165deg,rgba(255,255,255,.86) 0%,rgba(248,243,255,.72) 100%)!important;
+    border-left:1px solid #EDE6F8!important;
+    border-radius:0 22px 22px 0!important;
+    padding:14px 12px!important;
+    gap:8px!important;
+}
+
+/* --- 区块头：草稿确认卡 / 今日概览 --- */
+.ledger-draft .fa-section-head .fa-section-title{color:#4C3B7A!important;font-size:14px!important;font-weight:700!important}
+.ledger-draft .fa-section-head .fa-section-title,
+.ledger-draft .fa-section-head .fa-section-title *{color:#4C3B7A!important}
+.ledger-draft .fa-section-head .fa-section-desc{color:#9589B5!important;font-size:11px!important}
+
+/* --- 草稿卡：白底粉紫描边、大圆角贴纸感 --- */
+.ledger-draft .fa-draft.fa-draft{
+    background:rgba(255,255,255,.96)!important;
+    border:1px solid #EDE6F8!important;
+    border-radius:18px!important;
+    box-shadow:0 6px 20px rgba(140,115,200,.1)!important;
+    padding:12px!important;
+    margin:0!important;
+    width:100%!important;
+    box-sizing:border-box!important;
+}
+.ledger-draft .fa-draft-head{
+    padding-bottom:8px!important;
+    margin-bottom:6px!important;
+    border-bottom:1px solid #F0EAFB!important;
+}
+.ledger-draft .fa-draft-head-title{color:#4C3B7A!important;font-size:13px!important;font-weight:700!important}
+.ledger-draft .fa-badge{
+    border-radius:999px!important;
+    background:rgba(195,180,238,.2)!important;
+    border:1px solid #E1D7F4!important;
+    color:#7B62C9!important;
+    font-size:10.5px!important;
+    padding:2px 8px!important;
+    white-space:nowrap!important;
+}
+.ledger-draft .fa-badge.is-ok{
+    background:rgba(140,200,175,.16)!important;
+    border-color:#BFE3D2!important;
+    color:#3F8E6D!important;
+}
+.ledger-draft .fa-badge.is-warn{
+    background:rgba(247,217,140,.18)!important;
+    border-color:#F0DCA8!important;
+    color:#9A7420!important;
+}
+
+/* --- 字段行：虚线分隔、金额粉紫大字 --- */
+.ledger-draft .fa-draft-body.fa-draft-body{
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:2px 12px!important;
+    width:100%!important;
+    min-width:0!important;
+}
+.ledger-draft .fa-draft .fa-field-row{
+    padding:3px 0!important;
+    min-height:0!important;
+    font-size:12px!important;
+    border-bottom:1px dashed #EDE6F8!important;
+    gap:4px!important;
+    min-width:0!important;
+}
+.ledger-draft .fa-draft .fa-field-row > span:first-child{color:#9589B5!important;font-size:11px!important}
+.ledger-draft .fa-draft .fa-field-row > span:last-child,
+.ledger-draft .fa-draft .fa-field-row b,
+.ledger-draft .fa-draft .fa-field-row i{color:#4C3B7A!important}
+.ledger-draft .fa-draft .fa-amount{color:#E86FA5!important;font-size:16px!important;font-weight:700!important}
+.ledger-draft .fa-draft .fa-draft-amount-hint{color:#A89DC4!important;font-size:10px!important}
+.ledger-draft .fa-draft .fa-missing{color:#C97B2E!important;font-size:10px!important}
+.ledger-draft .fa-draft .fa-badge.is-ok,
+.ledger-draft .fa-draft .fa-badge.is-warn{font-size:9.5px!important;padding:1px 6px!important}
+.ledger-draft .fa-draft .fa-category-chip,
+.ledger-draft .fa-draft .fa-chip{
+    border-radius:999px!important;
+    background:rgba(246,241,255,.9)!important;
+    border:1px solid #E6DDF7!important;
+    color:#6A5C8F!important;
+    padding:1px 8px!important;
+    font-size:11px!important;
+}
+
+/* --- 草稿下方提示条 --- */
+.ledger-draft .fa-draft + .fa-tip.fa-tip{
+    margin-top:6px!important;
+    padding:7px 9px!important;
+    border-radius:12px!important;
+    background:rgba(247,243,255,.85)!important;
+    border-left:3px solid #C7B4F2!important;
+    color:#5B527D!important;
+    font-size:11px!important;
+    line-height:1.6!important;
+}
+
+/* --- 可修改表单区：标签与日期滚轮粉紫化 --- */
+.ledger-draft .fa-draft-body .form,
+.ledger-draft .fa-draft-body .gr-group{
+    min-width:0!important;
+}
+.ledger-draft label,
+.ledger-draft .fa-draft-body .form label{color:#625A82!important;font-size:11.5px!important}
+.ledger-draft input,
+.ledger-draft textarea{
+    border-color:#E6DDF7!important;
+    border-radius:10px!important;
+    background:rgba(255,255,255,.94)!important;
+    color:#4C3B7A!important;
+    font-size:12px!important;
+}
+.ledger-draft input:focus,
+.ledger-draft textarea:focus{border-color:#C7B4F2!important}
+.ledger-draft .fa-date-input input{border-color:#E6DDF7!important;border-radius:10px!important}
+/* 日期滚轮：保留 JS 依赖的结构，只染视觉 */
+.ledger-draft .fa-draft-body [class*="date"] button,
+.ledger-draft .fa-toolbar button.lg.secondary{
+    border-radius:8px!important;
+}
+
+/* --- 今日概览：粉紫卡片 --- */
+.ledger-draft .fa-today.fa-today{
+    background:rgba(255,255,255,.94)!important;
+    border:1px solid #EDE6F8!important;
+    border-radius:18px!important;
+    box-shadow:0 6px 20px rgba(140,115,200,.1)!important;
+    padding:10px 12px!important;
+    margin-top:4px!important;
+}
+.ledger-draft .fa-today .fa-section-head{
+    padding-bottom:6px!important;
+    margin-bottom:4px!important;
+    border-bottom:1px solid #F0EAFB!important;
+}
+.ledger-draft .fa-today-row{
+    padding:3px 0!important;
+    border-bottom:1px dashed #F0EAFB!important;
+    font-size:12px!important;
+}
+.ledger-draft .fa-today-row:last-child{border-bottom:0!important}
+.ledger-draft .fa-today-row > span{color:#9589B5!important;font-size:11px!important}
+.ledger-draft .fa-today-row > b{color:#4C3B7A!important;font-size:12.5px!important}
+.ledger-draft .fa-today-row.is-out > b{color:#E86FA5!important}
+.ledger-draft .fa-today-row.is-income > b{color:#3F8E6D!important}
+.ledger-draft .fa-dash-notice{
+    border-radius:10px!important;
+    font-size:11px!important;
+    margin-top:6px!important;
+}
+
+/* --- 双按钮：确认入库粉紫渐变、放弃草稿描边 --- */
+.ledger-draft .fa-toolbar button.lg.primary{
+    background:linear-gradient(135deg,#E86FA5,#A98AE0)!important;
+    border:0!important;
+    color:#fff!important;
+    border-radius:999px!important;
+    box-shadow:0 6px 16px rgba(233,111,165,.28)!important;
+    font-size:12px!important;
+}
+.ledger-draft .fa-toolbar button.lg.stop,
+.ledger-draft .fa-toolbar button.lg.secondary{
+    background:rgba(255,255,255,.9)!important;
+    border:1px solid #E1D7F4!important;
+    color:#D96798!important;
+    border-radius:999px!important;
+    box-shadow:none!important;
+    font-size:12px!important;
+}
+
+/* --- 窄屏：上下堆叠时草稿栏全宽 --- */
+@media (max-width:820px){
+    .ledger-draft.ledger-draft{
+        border-left:0!important;
+        border-top:1px solid #EDE6F8!important;
+        border-radius:0 0 22px 22px!important;
+        width:100%!important;
+    }
+}
+
+/* --- 阶段4 补丁：紧凑化纯视觉间距，尽量把双按钮上移到可视区 --- */
+.ledger-draft.ledger-draft{
+    padding:10px 10px!important;
+    gap:4px!important;
+}
+.ledger-draft .fa-draft.fa-draft{padding:9px 10px!important}
+.ledger-draft .fa-draft-head{padding-bottom:5px!important;margin-bottom:4px!important}
+.ledger-draft .fa-draft + .fa-tip.fa-tip{margin-top:4px!important;padding:5px 8px!important;font-size:10.5px!important}
+.ledger-draft .fa-today.fa-today{padding:8px 10px!important;margin-top:2px!important}
+.ledger-draft .fa-today-row{padding:2px 0!important}
+.ledger-draft .fa-draft-body.fa-draft-body{gap:1px 10px!important}
+.ledger-draft .fa-draft .fa-field-row{padding:2px 0!important}
+
+/* --- 阶段4 补丁2：再压缩 10px 让确认按钮完整进入右栏可视区 --- */
+.ledger-draft.ledger-draft{gap:2px!important;padding:8px 10px!important}
+.ledger-draft .fa-draft.fa-draft{padding:7px 10px!important}
+.ledger-draft .fa-draft-head{padding-bottom:4px!important;margin-bottom:3px!important}
+.ledger-draft .fa-draft + .fa-tip.fa-tip{margin-top:3px!important;padding:4px 7px!important}
+.ledger-draft .fa-today.fa-today{padding:6px 10px!important}
+.ledger-draft .fa-today .fa-section-head{padding-bottom:4px!important;margin-bottom:2px!important}
+
+/* ==================================================================
+   v4.0 · 阶段 5：统计 / 预算 / 历史账目三页统一粉紫浅色
+   ------------------------------------------------------------------
+   只改视觉与页内容器滚动，不动接口、事件、函数名与数据结构。
+   三个页签上的 ledger-page / ledger-stats / ledger-records /
+   ledger-budget 是阶段5 新增的视觉类；原有 fa-* 钩子全部保留。
+   所有规则挂在 .ledger-page 后代，双类名提特异性覆盖旧 fa-* 视觉。
+   阶段1 的 tabitem 显示补丁已在本文件前段限定为「仅当前显示页签」，
+   否则未选中页签被强制 display:flex，切页后内容会停留在第一页。
+   ================================================================== */
+
+/* --- 页内容器：淡粉紫玻璃纸页，内部独立滚动 --- */
+.ledger-main .fa-main-tabs .tabitem.ledger-page{
+    flex:1 1 0!important;min-height:0!important;overflow:hidden!important;
+}
+.ledger-main .fa-main-tabs .tabitem.ledger-page > .column{
+    background:linear-gradient(160deg,rgba(255,255,255,.94) 0%,rgba(248,243,255,.86) 100%)!important;
+    border:1px solid rgba(255,255,255,.96)!important;
+    border-radius:20px!important;
+    box-shadow:0 10px 30px rgba(123,98,201,.10)!important;
+    padding:14px 18px 18px!important;
+    gap:10px!important;
+    overflow-y:auto!important;overflow-x:hidden!important;
+}
+
+/* --- 区块标题与提示：统一粉紫锚点 --- */
+.ledger-page .fa-section-head .fa-section-title,
+.ledger-page .fa-section-head .fa-section-title *{color:#4C3B7A!important;font-size:15px!important;font-weight:700!important}
+.ledger-page .fa-section-head .fa-section-title::before{
+    background:linear-gradient(135deg,#F19CC2,#A98AE0)!important;
+    width:7px!important;height:7px!important;
+}
+.ledger-page .fa-section-head .fa-section-desc{color:#9589B5!important;font-size:11.5px!important}
+.ledger-page .fa-tip.fa-tip{
+    background:rgba(247,243,255,.92)!important;
+    border:1px solid #EDE6F8!important;
+    border-left:4px solid #C7B4F2!important;
+    border-radius:12px!important;
+    color:#5B527D!important;
+    font-size:12px!important;line-height:1.6!important;
+}
+.ledger-page .fa-tip.is-ok.fa-tip{
+    background:rgba(230,248,242,.85)!important;
+    border-color:#CFEDE3!important;border-left-color:#7FD8CC!important;color:#3F8E6D!important;
+}
+.ledger-page .fa-tip.is-warn.fa-tip{
+    background:rgba(255,241,221,.9)!important;
+    border-color:#F0D0A0!important;border-left-color:#D99A44!important;color:#9A7420!important;
+}
+.ledger-page .fa-tip.is-error.fa-tip{
+    background:rgba(253,232,242,.9)!important;
+    border-color:#F3BBD4!important;border-left-color:#E86FA5!important;color:#B84F7D!important;
+}
+
+/* --- 工具栏：标签淡紫、输入粉紫描边、按钮粉紫渐变 --- */
+.ledger-page .fa-toolbar .block label > span,
+.ledger-page .fa-toolbar .block .label-wrap > span,
+.ledger-page .fa-toolbar label span{
+    color:#8B7FAB!important;font-size:11.5px!important;font-weight:500!important;
+    background:transparent!important;border-radius:0!important;
+}
+.ledger-page input,
+.ledger-page textarea,
+.ledger-page select,
+.ledger-page .fa-date-trigger,
+.ledger-page .fa-date-value{
+    background:rgba(255,255,255,.95)!important;
+    border:1px solid #E6DDF7!important;
+    border-radius:11px!important;
+    color:#4C3B7A!important;
+    font-size:12.5px!important;
+}
+.ledger-page input:focus,
+.ledger-page textarea:focus,
+.ledger-page select:focus{border-color:#C7B4F2!important}
+.ledger-page input::placeholder,
+.ledger-page textarea::placeholder{color:#A89DC4!important}
+.ledger-page button.lg.primary,
+.ledger-page button.lg.primary:not(.fa-sidebar-btn){
+    background:linear-gradient(135deg,#E86FA5,#A98AE0)!important;
+    border:0!important;color:#fff!important;
+    border-radius:999px!important;
+    box-shadow:0 5px 14px rgba(233,111,165,.26)!important;
+    font-size:12.5px!important;font-weight:600!important;
+}
+.ledger-page button.lg.secondary,
+.ledger-page button.sm.secondary,
+.ledger-page button.lg.secondary:not(.fa-sidebar-btn){
+    background:rgba(255,255,255,.94)!important;
+    border:1px solid #E1D7F4!important;
+    border-radius:999px!important;
+    color:#7B62C9!important;
+    box-shadow:none!important;
+    font-size:12.5px!important;
+}
+.ledger-page button.lg.stop{
+    background:rgba(255,255,255,.94)!important;
+    border:1px solid #F4CDE0!important;
+    border-radius:999px!important;
+    color:#D96798!important;
+    box-shadow:none!important;
+}
+
+/* --- 统计页：指标卡 + 图表盒 + 数据表 --- */
+.ledger-stats .fa-metric-grid .fa-metric.fa-metric{
+    position:relative;
+    background:linear-gradient(160deg,rgba(255,255,255,.97),rgba(249,244,255,.9))!important;
+    border:1px solid #EDE6F8!important;
+    border-radius:18px!important;
+    box-shadow:0 6px 20px rgba(140,115,200,.10)!important;
+    padding:14px 16px!important;
+    overflow:hidden!important;
+}
+.ledger-stats .fa-metric-grid .fa-metric::after{
+    content:""!important;position:absolute!important;inset:0 0 auto 0!important;
+    width:auto!important;height:4px!important;
+    background:linear-gradient(90deg,#F6A5C0,#A9BEF5)!important;
+}
+.ledger-stats .fa-metric-label,
+.ledger-stats .fa-metric-hint{color:#9589B5!important;font-size:11.5px!important}
+.ledger-stats .fa-metric-value{
+    color:#4C3B7A!important;
+    font-size:30px!important;
+    font-weight:700!important;
+    line-height:1.25!important;
+}
+.ledger-stats .fa-metric[data-tone="total"] .fa-metric-value{color:#E86FA5!important}
+.ledger-stats .fa-metric[data-tone="count"] .fa-metric-value{color:#7B62C9!important}
+.ledger-stats .fa-metric[data-tone="avg"] .fa-metric-value{color:#B47BC4!important}
+.ledger-stats .fa-chart-box.fa-chart-box{
+    background:linear-gradient(165deg,rgba(255,255,255,.96),rgba(248,243,255,.85))!important;
+    border:1px solid #EDE6F8!important;
+    border-radius:18px!important;
+    box-shadow:0 6px 20px rgba(140,115,200,.10)!important;
+    padding:14px 15px!important;
+    overflow:visible!important;
+}
+.ledger-stats .fa-chart.fa-chart{
+    background:rgba(255,255,255,.82)!important;
+    border:1px solid #EDE6F8!important;
+    border-radius:14px!important;
+    box-shadow:none!important;
+}
+.ledger-stats .fa-chart-placeholder-title{color:#4C3B7A!important}
+.ledger-stats .fa-chart-placeholder-desc{color:#9589B5!important}
+.ledger-stats .fa-chart-data.fa-chart-data{
+    background:rgba(255,255,255,.86)!important;
+    border:1px solid #EDE6F8!important;
+    border-radius:12px!important;
+    color:#5B527D!important;
+}
+.ledger-stats .fa-chart-data > summary{color:#6A5C8F!important}
+.ledger-stats .fa-chart-data th,
+.ledger-stats .fa-chart-data td{border-bottom-color:#F0EAFB!important}
+
+/* --- 预算页：表单卡 + 三态进度条 --- */
+.ledger-budget .fa-panel.fa-panel{
+    background:linear-gradient(165deg,rgba(255,255,255,.96),rgba(248,243,255,.86))!important;
+    border:1px solid #EDE6F8!important;
+    border-radius:18px!important;
+    box-shadow:0 6px 20px rgba(140,115,200,.10)!important;
+}
+.ledger-budget .fa-budget-item.fa-budget-item{
+    background:rgba(255,255,255,.94)!important;
+    border:1px solid #EDE6F8!important;
+    border-radius:16px!important;
+    box-shadow:0 5px 16px rgba(140,115,200,.08)!important;
+}
+.ledger-budget .fa-budget-top{color:#4C3B7A!important}
+.ledger-budget .fa-budget-meta{color:#9589B5!important}
+.ledger-budget .fa-badge{
+    border-radius:999px!important;
+    background:rgba(195,180,238,.2)!important;
+    border:1px solid #E1D7F4!important;
+    color:#7B62C9!important;
+    font-size:10.5px!important;
+    white-space:nowrap!important;
+}
+.ledger-budget .fa-badge.is-ok{
+    background:rgba(230,248,242,.9)!important;border-color:#CFEDE3!important;color:#3F8E6D!important;
+}
+.ledger-budget .fa-badge.is-warn{
+    background:rgba(255,241,221,.9)!important;border-color:#F0D0A0!important;color:#9A7420!important;
+}
+.ledger-budget .fa-badge.is-over{
+    background:rgba(253,232,242,.9)!important;border-color:#F3BBD4!important;color:#D96798!important;
+}
+.ledger-budget .fa-bar.fa-bar{
+    background:#F0EAF8!important;border:0!important;border-radius:999px!important;
+}
+.ledger-budget .fa-bar-fill.fa-bar-fill{
+    background:linear-gradient(90deg,#F19CC2,#A98AE0)!important;
+    border-radius:999px!important;
+}
+.ledger-budget .fa-bar-fill.is-warning.fa-bar-fill{
+    background:linear-gradient(90deg,#F6C98E,#E86FA5)!important;
+}
+.ledger-budget .fa-bar-fill.is-over.fa-bar-fill{
+    background:linear-gradient(90deg,#F19CC2,#D9537F)!important;
+}
+.ledger-budget .fa-budget-alert{
+    border-radius:10px!important;font-size:11.5px!important;
+}
+.ledger-budget .fa-budget-alert.is-normal{
+    background:rgba(246,241,255,.9)!important;color:#6A5C8F!important;
+}
+.ledger-budget .fa-budget-alert.is-warning{
+    background:rgba(255,241,221,.9)!important;color:#9A7420!important;
+}
+.ledger-budget .fa-budget-alert.is-over{
+    background:rgba(253,232,242,.9)!important;color:#B84F7D!important;
+}
+
+/* --- 历史账目：表格 / 空态 / 管理批量面板 --- */
+.ledger-records .fa-table.fa-table,
+.ledger-records .fa-table .table-container{
+    background:rgba(255,255,255,.94)!important;
+    border:1px solid #EDE6F8!important;
+    border-radius:16px!important;
+    box-shadow:0 6px 20px rgba(140,115,200,.08)!important;
+}
+.ledger-records .fa-table table{font-size:12.5px!important}
+.ledger-records .fa-table th{
+    background:#F7F3FF!important;
+    color:#4C3B7A!important;
+    border-bottom:1px solid #E6DDF7!important;
+    font-weight:700!important;
+}
+.ledger-records .fa-table td{
+    color:#4C3B7A!important;
+    border-bottom:1px solid #F0EAFB!important;
+}
+.ledger-records .fa-table tbody tr:nth-child(even) td{background:rgba(250,247,255,.7)!important}
+.ledger-records .fa-table tbody tr:hover td{background:#FDF3F9!important}
+.ledger-records .fa-table tr.is-picked td{background:rgba(246,241,255,.95)!important}
+.ledger-records .fa-empty.fa-empty{
+    background:rgba(255,255,255,.9)!important;
+    border:1px dashed #E1D7F4!important;
+    border-radius:16px!important;
+    color:#7E7796!important;
+}
+.ledger-records .fa-empty-title{color:#4C3B7A!important}
+.ledger-records .fa-empty-action.fa-empty-action{
+    background:linear-gradient(135deg,#E86FA5,#A98AE0)!important;
+    border:0!important;color:#fff!important;
+    border-radius:999px!important;
+    box-shadow:0 5px 14px rgba(233,111,165,.24)!important;
+}
+.ledger-records .fa-jump-btn.fa-jump-btn{
+    background:linear-gradient(135deg,rgba(246,241,255,.9),rgba(253,232,242,.9))!important;
+    border:1px solid #E1D7F4!important;
+    border-radius:12px!important;
+    color:#7B62C9!important;
+}
+.ledger-records .fa-manage-bar.fa-manage-bar,
+.ledger-records .fa-flow-panel.fa-flow-panel{
+    background:rgba(255,255,255,.92)!important;
+    border:1px solid #EDE6F8!important;
+    border-radius:14px!important;
+    box-shadow:0 5px 16px rgba(140,115,200,.08)!important;
+    color:#5B527D!important;
+}
+.ledger-records .fa-flow-hint{color:#9589B5!important}
+.ledger-records .fa-page-nav .fa-section-desc{color:#7B62C9!important;font-weight:600!important}
+
+/* --- 窄屏：只收紧留白与字号，布局仍沿用已验证的自适应规则 --- */
+@media (max-width:900px){
+    .ledger-main .fa-main-tabs .tabitem.ledger-page > .column{padding:10px 12px 14px!important;gap:8px!important}
+    .ledger-page .fa-section-head .fa-section-title{font-size:14px!important}
+    .ledger-stats .fa-metric-value{font-size:26px!important}
+    .ledger-page .fa-toolbar .block label > span,
+    .ledger-page .fa-toolbar .block .label-wrap > span,
+    .ledger-page .fa-toolbar label span{font-size:11px!important}
+
+    /* 图表标题整词不拆，描述文字让位换行 */
+    .ledger-stats .fa-chart-box .fa-section-title{
+        flex:0 0 auto!important;white-space:nowrap!important;
+    }
+    .ledger-stats .fa-chart-box .fa-section-desc{
+        flex:1 1 auto!important;min-width:0!important;
+    }
+    /* 旧规则本意是 ≤900px 图表上下堆叠；这里用 ledger- 高特异性落实 */
+    .ledger-stats .fa-stats-charts{
+        display:flex!important;flex-direction:column!important;
+    }
+    .ledger-stats .fa-stats-charts > .column{
+        flex:0 0 auto!important;width:100%!important;min-width:0!important;
+    }
+    /* 预算月份滚轮：窄屏撑满表单块，避免只剩 100px 的窄条 */
+    .ledger-budget #budget-month-input,
+    .ledger-budget #budget-month-input .fa-date-picker,
+    .ledger-budget #budget-month-input .fa-date-trigger{
+        width:100%!important;min-width:0!important;max-width:none!important;
+    }
+}

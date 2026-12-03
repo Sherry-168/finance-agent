@@ -51,6 +51,39 @@ def draft_summary(draft: dict) -> str:
     return "已解析为草稿（**尚未入库**）：\n\n- " + "\n- ".join(lines) + "\n\n请在右侧确认卡核对，可直接修改字段后入库。"
 
 
+def _signed(value) -> str:
+    if not isinstance(value, (int, float)):
+        return "--"
+    sign = "+" if value > 0 else ("-" if value < 0 else "")
+    return f"{sign}{format_yuan(abs(value))}"
+
+
+def analysis_summary(analysis: dict) -> str:
+    """把后端 analysis 结果整理成聊天气泡文案（前端不参与任何计算）。"""
+    if not analysis:
+        return "这次分析没有拿到可展示的结果，请稍后重试。"
+    current = analysis.get("current") or {}
+    baseline = analysis.get("baseline") or {}
+    category = analysis.get("category") or "全部"
+    mode = "完整自然月" if analysis.get("mode") == "full_month" else "截至同一天"
+    lines = [
+        f"**{category}支出差异（{mode}）**",
+        f"- 本期 {current.get('start') or '--'} ~ {current.get('end') or '--'}：{format_yuan(current.get('total'))}，{current.get('count', '--')} 笔",
+        f"- 基期 {baseline.get('start') or '--'} ~ {baseline.get('end') or '--'}：{format_yuan(baseline.get('total'))}，{baseline.get('count', '--')} 笔",
+        f"- 支出差额：**{_signed(analysis.get('difference'))}**",
+        f"- 次数贡献：{_signed(analysis.get('count_contribution'))}｜单价贡献：{_signed(analysis.get('price_contribution'))}",
+    ]
+    merchants = (analysis.get("merchants") or [])[:3]
+    if merchants:
+        detail = "、".join(
+            f"{item.get('merchant') or '未知商户'} {_signed(item.get('difference'))}"
+            for item in merchants
+        )
+        lines.append(f"- 主要商户差额：{detail}")
+    lines.append("\n右侧可展开商户贡献与对应流水，切换「同期／整月」会重新查询。")
+    return "\n".join(lines)
+
+
 def query_table_markdown(table: list) -> str:
     """把后端 /query 的 table 渲染成 Markdown 表格（前端不做任何计算）。"""
     if not table:

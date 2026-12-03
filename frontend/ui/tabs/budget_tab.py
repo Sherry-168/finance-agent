@@ -118,6 +118,7 @@ def build_budget_tab() -> dict:
                 label="预算维度",
                 choices=[TOTAL_BUDGET_LABEL] + categories,
                 value=TOTAL_BUDGET_LABEL,
+                elem_id="budget-category-input",
             )
             amount_input = gr.Number(label="预算金额 (¥)", minimum=0.01, precision=2)
             with gr.Row(elem_classes=["fa-toolbar"]):
