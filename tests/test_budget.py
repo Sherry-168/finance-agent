@@ -6,6 +6,12 @@ def test_normal():
     r = check_budget(10000, 5000)
     assert r["status"] == "normal"
     assert r["used_ratio"] == 0.5
+    assert r["ratio_percent"] == 50
+
+
+def test_ratio_percent_aligns_with_ai_contract():
+    """对齐李语琛 AI 文案模块：ratio 用 0~100 整数（85 而不是 0.85）。"""
+    assert check_budget(10000, 8500)["ratio_percent"] == 85
 
 
 def test_warning_at_80_percent():
@@ -21,6 +27,7 @@ def test_over():
 def test_invalid_limit():
     r = check_budget(0, 5000)
     assert r["used_ratio"] is None
+    assert r["ratio_percent"] is None
 
 
 def test_used_ratio():
