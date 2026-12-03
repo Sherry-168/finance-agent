@@ -6169,3 +6169,29 @@ body{
         margin-left:auto!important;
     }
 }
+/* Keep Gradio's nested batch editor wrappers sized to their content. */
+.ledger-records .fa-flow-panel.gr-group,
+.ledger-records .fa-flow-panel .styler {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 0 0 auto !important;
+    height: auto !important;
+    overflow: visible !important;
+}
+/* OCR and analysis must retain content height inside the scrolling draft column. */
+.ledger-draft .gr-group,
+.ledger-draft .gr-group > .styler {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 0 0 auto !important;
+    height: auto !important;
+    overflow: visible !important;
+}
+/* Dropdown menus in the scrolling sidebar must share its coordinate system. */
+.ledger-draft .options {
+    position: static !important;
+    inset: auto !important;
+    transform: none !important;
+    max-height: 240px !important;
+    overflow-y: auto !important;
+}

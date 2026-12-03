@@ -164,7 +164,7 @@ cd frontend && python app.py
 | ASR_API_KEY | 空（回退 LLM_API_KEY） | 云端语音识别密钥；留空时 `/voice` 明确返回 2003 并提示改用文本输入 |
 | ASR_BASE_URL / ASR_MODEL | https://dashscope.aliyuncs.com/compatible-mode/v1 / qwen3-asr-flash | 团队选用百炼 compatible-mode；换智谱改 `https://open.bigmodel.cn/api/paas/v4` + `glm-asr` + `ASR_PROTOCOL=openai` |
 | ASR_MOCK_TEXT | 昨天打车 32 块 | `ASR_PROVIDER=mock` 时固定返回的演示转写文本 |
-| OCR_PROVIDER | local | `api` 走视觉模型（支持多笔）/ `dify` 走多模态工作流 / `mock` 离线演示返回固定两笔（`engine=mock`）/ `local` 不打包本地模型（返回 2002） |
+| OCR_PROVIDER | local | `api` 走视觉模型（支持多笔）/ `dify` 走多模态工作流 / `mock` 离线演示返回固定两笔（`engine=mock`）/ `local` 使用可选 RapidOCR CPU 模型（先安装 `requirements-ocr.txt`），云端失败也会尝试本地识别 |
 | VISION_API_KEY / VISION_BASE_URL / VISION_MODEL | 空 / 同 LLM_BASE_URL / glm-4v-flash | 视觉模型凭据；解析模型不一定能读图，所以单独一组 |
 | CORS_ORIGINS | * | 逗号分隔的允许来源；`*` 方便评审机器直连 8000 |
 | MAX_UPLOAD_MB | 10 | 语音与图片上传体积上限 |
@@ -438,3 +438,27 @@ DIFY_INPUT_KEY=user_input                   # 必须等于工作流「开始节�
 
 
 
+
+
+### 本地真实 OCR（无 Key）
+
+执行 `pip install -r requirements-ocr.txt`，设置 `OCR_PROVIDER=local` 后重启服务。
+该可选依赖包内置中文 ONNX 模型，安装完成后识别图片无需联网，返回 `ocr_engine=rapidocr`。
+`api`/`dify` 仍优先走云端；未配置或识别失败时，如果已安装本地依赖，自动尝试 RapidOCR。
+未安装时返回明确的 2002 提示；`mock` 仍仅为固定演示数据，不能证明真实识别准确率。
+
+本地规则优先提取实付/应付金额；有总额时只生成一笔，避免商品与合计重复记账。
+没有总额时按商品行生成草稿；订单号、优惠、找零行排除。识别不到日期会要求补全。
+复杂长截图、优惠分摊和模糊照片需人工核对草稿，本地规则不承诺通用票据结构理解。
+
+依赖说明：当前选用带模型的 `rapidocr-onnxruntime` 1.4.x，便于离线评审。
+其上游现推荐新包 `rapidocr`（首次运行需要准备模型），后续升级应先验证离线部署与准确率。
+官方资料：https://rapidai.github.io/RapidOCRDocs/main/en/install_usage/rapidocr/install/
+
+
+Docker 构建默认 `INSTALL_LOCAL_OCR=1`，包含本地 OCR 及 OpenCV 所需系统库。
+如果只用云端识别，可在 `.env` 设 `INSTALL_LOCAL_OCR=0` 后重建；该模式下无 Key 无法真实识别图片。
+本次已在 Windows 与 Linux 容器完成回归，真实 OCR 和前后端 HTTP 链路已验证；详见 docs/audit-2026-12-03.txt。
+真实本地样例验证命令：`python scripts/smoke_local_ocr.py tests/fixtures/receipts/receipt.png`，使用临时数据库。
+
+目前账本只支持支出；收入、存钱和退款语句会明确拒绝，防止被误计为支出。

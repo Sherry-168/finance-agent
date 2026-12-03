@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import json
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -62,15 +63,15 @@ def _read_sample_rows() -> list[dict[str, Any]]:
 
 
 def _seed_budgets(conn, month: str) -> None:
-    """布置演示预算（同月同维度覆盖），制造预警与超支两种状态。"""
-    for category, amount in _DEMO_BUDGETS:
-        dao.set_budget(
-            conn,
-            month=month,
-            amount_cents=amount * 100,
-            category=category,
-            user_id=DEFAULT_USER_ID,
-        )
+    """Only create missing budgets; track ownership without replacing user values."""
+    with conn:
+        for category, amount in _DEMO_BUDGETS:
+            result = conn.execute(
+                """INSERT OR IGNORE INTO budgets (user_id,category,month,amount_cents)
+                   VALUES (?,?,?,?)""", (DEFAULT_USER_ID, category or "", month, amount * 100),
+            )
+            if result.rowcount:
+                conn.execute("INSERT INTO demo_budget_ownership (budget_id) VALUES (?)", (result.lastrowid,))
 
 
 @router.post("/load", summary="灌入演示数据")
@@ -105,15 +106,19 @@ def load_demo(conn: Any = Depends(get_db)) -> dict[str, Any]:
 
 @router.post("/reset", summary="清空演示数据")
 def reset_demo(conn: Any = Depends(get_db)) -> dict[str, Any]:
-    """删除该用户全部流水、预算与提醒，返回删除条数（前端需二次确认）。
-
-    提醒必须一起清：`notifications` 里残留的「已读」记录会让同 key 的新提醒被判为
-    「已关闭」，重新灌入演示数据并制造超支后横幅永远不再弹出——评审「清空 → 重演」
-    这条常用路径会直接翻车。
-    """
-    deleted_records = dao.delete_all_records(conn, user_id=DEFAULT_USER_ID)
-    deleted_budgets = dao.delete_all_budgets(conn, user_id=DEFAULT_USER_ID)
-    deleted_notifications = dao.clear_notifications(conn, user_id=DEFAULT_USER_ID)
+    """Remove only demo-owned data; preserve personal records, budgets and alerts."""
+    with conn:
+        demo_ids = {row["id"] for row in conn.execute(
+            "SELECT id FROM records WHERE user_id=? AND source='demo'", (DEFAULT_USER_ID,))}
+        demo_budgets = {(row["month"], row["category"]) for row in conn.execute(
+            """SELECT b.month,b.category FROM budgets b JOIN demo_budget_ownership d
+               ON d.budget_id=b.id WHERE b.user_id=?""", (DEFAULT_USER_ID,))}
+        deleted_notifications = _clear_demo_notifications(conn, demo_ids, demo_budgets)
+        deleted_records = conn.execute(
+            "DELETE FROM records WHERE user_id=? AND source='demo'", (DEFAULT_USER_ID,)).rowcount
+        deleted_budgets = conn.execute(
+            """DELETE FROM budgets WHERE user_id=? AND id IN
+               (SELECT budget_id FROM demo_budget_ownership)""", (DEFAULT_USER_ID,)).rowcount
     return ok(
         {
             "deleted_records": deleted_records,
@@ -121,3 +126,20 @@ def reset_demo(conn: Any = Depends(get_db)) -> dict[str, Any]:
             "deleted_notifications": deleted_notifications,
         }
     )
+
+
+def _clear_demo_notifications(conn, record_ids: set, budget_keys: set) -> int:
+    deleted = 0
+    for row in dao.list_notifications(conn, user_id=DEFAULT_USER_ID):
+        try:
+            data = json.loads(row["data"]) if isinstance(row["data"], str) else row["data"]
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        demo_anomaly = row["type"] == "anomaly" and data.get("record_id") in record_ids
+        demo_budget = row["type"].startswith("budget_") and (data.get("month"), row["category"] or "") in budget_keys
+        if demo_anomaly or demo_budget:
+            deleted += conn.execute("DELETE FROM notifications WHERE id=? AND user_id=?",
+                                    (row["id"], DEFAULT_USER_ID)).rowcount
+    return deleted

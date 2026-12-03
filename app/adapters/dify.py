@@ -144,7 +144,11 @@ def run_workflow(
     except Exception as exc:  # 网络、超时、非 2xx、非 JSON 统一收敛
         raise DifyError(f"Dify 请求失败：{exc}") from exc
 
+    if not isinstance(body, dict):
+        raise DifyError("Dify 返回格式无法解析")
     data = body.get("data") or {}
+    if not isinstance(data, dict):
+        raise DifyError("Dify 返回格式无法解析")
     status = data.get("status")
     if status and status != "succeeded":
         detail = data.get("error") or body.get("message") or status

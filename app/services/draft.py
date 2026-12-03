@@ -141,6 +141,16 @@ def build_draft(
     pending = _pending_fields(conn, session_id)
     fields = parse_text(content)
 
+    if fields.get("_unsupported"):
+        _forget(conn, session_id)
+        data = build_draft_from_fields(empty_fields(), confidence=0.0)
+        return {
+            **data,
+            "missing_fields": [],
+            "clarify_question": "目前只支持记录支出，收入、退款和账户转存不会记为消费。请重新输入一笔支出。",
+            "action": "reject",
+        }
+
     if pending is not None:
         # 有未完成的账：新说到的字段覆盖旧值，没说的沿用上一轮（「不对，是 35 块」也走这里）
         merged = dict(pending)

@@ -13,6 +13,8 @@ name: finance-agent
 x-app: &app
   build:
     context: .
+    args:
+      INSTALL_LOCAL_OCR: ${INSTALL_LOCAL_OCR:-1}
   image: finance-agent:latest
   restart: unless-stopped
 

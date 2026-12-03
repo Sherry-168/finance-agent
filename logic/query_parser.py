@@ -80,12 +80,16 @@ def resolve_time_range(expr: str, today: date | None = None) -> tuple[str, str]:
     mch = re.match(r"^(?:近|最近)(\d+)天$", e)
     if mch:
         n = int(mch.group(1))
+        if n < 1:
+            raise ValueError("查询天数必须大于零")
         start = today - timedelta(days=n - 1)
         return _d(start), _d(today + timedelta(days=1))
 
     mch = re.match(r"^(?:近|最近)(\d+)个月$", e)
     if mch:
         n = int(mch.group(1))
+        if n < 1:
+            raise ValueError("查询月份数必须大于零")
         start = _shift_month(date(y, m, 1), -(n - 1))
         return _d(start), _d(today + timedelta(days=1))
 
@@ -122,6 +126,7 @@ CATEGORY_ALIASES: dict[str, str] = {
     "学习": "教育",
     "培训": "教育",
     "教育": "教育",
+    "其他": "其他",
 }
 
 # 时间表达：按「长词优先」排列，避免「上个月」被「个月」抢先命中

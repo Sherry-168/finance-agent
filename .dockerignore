@@ -31,3 +31,9 @@ docs/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local verification artifacts are not application assets.
+output/
+.playwright-cli/
+.coverage*
+htmlcov/

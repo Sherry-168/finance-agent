@@ -27,14 +27,14 @@ def check_backend() -> str:
             else ""
         )
         return c.tip(
-            f"后端未连通：{exc.message}<br>"
+            f"后端未连通：{exc.message} "
             f"请求地址：{API_BASE_URL}　耗时 {elapsed:.0f} ms。{hint}",
             kind="error",
         )
 
     elapsed = (time.perf_counter() - started) * 1000
     return c.tip(
-        f"后端连通正常：{detail}<br>"
+        f"后端连通正常：{detail} "
         f"请求地址：{API_BASE_URL}　耗时 {elapsed:.0f} ms。",
         kind="ok",
     )
@@ -55,8 +55,8 @@ def load_demo_data() -> str:
     return c.tip(
         f"演示数据已灌入：{result.get('records', 0)} 笔明细（{result.get('months', 0)} 个月）"
         f" + {result.get('receipts', 0)} 张小票记录，并布置了含预警/超支演示点的预算。"
-        f"<br>请到「明细管理」「统计图表」「预算中心」查看效果。"
-        f"{f'<br>{notice}' if notice else ''}",
+        f" 请到「明细管理」「统计图表」「预算中心」查看效果。"
+        f"{f' {notice}' if notice else ''}",
         kind="ok",
     )
 
@@ -79,7 +79,7 @@ def reset_demo_data(confirm: bool):
     return (
         c.tip(
             f"已清空：{result.get('deleted_records', 0)} 笔演示明细、{result.get('deleted_budgets', 0)} 条演示预算。"
-            f"{f'<br>{notice}' if notice else ''}",
+            f"{f' {notice}' if notice else ''}",
             kind="ok",
         ),
         False,
@@ -107,7 +107,7 @@ def replay_banner() -> str:
     return c.tip(
         f"已重播提醒横幅：{detail}。"
         f"顶部横幅已重新出现，可到「记账对话」页查看。"
-        f"{f'<br>{notice}' if notice else ''}",
+        f"{f' {notice}' if notice else ''}",
         kind="ok",
     )
 

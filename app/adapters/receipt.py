@@ -10,7 +10,7 @@
 -------------
 - `api`  ：OpenAI 兼容的视觉模型（`image_url` + base64），一次可返回多笔；
 - `dify` ：Dify 多模态工作流，图片以 base64 data URL 送入 `DIFY_IMAGE_KEY` 变量；
-- `local`：不打包本地 OCR 模型（《防翻车指南》第 1 条：镜像体积优先），直接报不可用。
+- `local`：使用可选 RapidOCR CPU 模型真实识别；云端失败时也可使用本地兜底。
 
 对外只暴露 `recognize(image, content_type) -> (raw_text, items)`，items 是未经校验的
 原始槽位，归一化统一交给 `app.adapters.parser.normalize_many`。
@@ -18,9 +18,12 @@
 from __future__ import annotations
 
 import base64
+from contextvars import ContextVar
 from typing import Any
 
-from app.adapters import dify
+from app.adapters import dify, local_ocr
+
+_LAST_ENGINE: ContextVar[str | None] = ContextVar("receipt_engine", default=None)
 from app.core.config import (
     DIFY_IMAGE_KEY,
     OCR_PROVIDER,
@@ -71,10 +74,25 @@ def engine_name() -> str:
     if OCR_PROVIDER == "mock":
         return "mock"
     if OCR_PROVIDER == "dify":
-        return "dify" if dify.is_configured() else "none"
+        return "dify" if dify.is_configured() else ("rapidocr" if local_ocr.is_available() else "none")
     if OCR_PROVIDER == "api":
-        return "vision_api" if VISION_API_KEY.strip() else "none"
-    return "none"
+        return "vision_api" if VISION_API_KEY.strip() else ("rapidocr" if local_ocr.is_available() else "none")
+    return "rapidocr" if OCR_PROVIDER == "local" and local_ocr.is_available() else "none"
+
+
+def last_engine_name() -> str:
+    """Actual engine for this request, including cloud-to-local fallback."""
+    return _LAST_ENGINE.get() or engine_name()
+
+
+def recognize_with_engine(image: bytes, content_type: str | None = None):
+    """Scope fallback metadata to one call, including concurrent requests."""
+    token = _LAST_ENGINE.set(None)
+    try:
+        raw_text, items = recognize(image, content_type)
+        return raw_text, items, last_engine_name()
+    finally:
+        _LAST_ENGINE.reset(token)
 
 
 def is_available() -> bool:
@@ -159,11 +177,12 @@ def recognize(image: bytes, content_type: str | None = None) -> tuple[str, list[
         raise ReceiptError("图片内容为空")
 
     engine = engine_name()
+    _LAST_ENGINE.set(engine)
     if engine == "none":
         raise ReceiptError(
             "小票识别未启用（需设置 OCR_PROVIDER=api 与 VISION_API_KEY，"
             "或 OCR_PROVIDER=dify 与 DIFY_API_KEY；离线演示可设 OCR_PROVIDER=mock）；"
-            "可先用文本输入记账"
+            "本地识别可安装 requirements-ocr.txt；可先用文本输入记账"
         )
 
     # 离线演示：不联网、不调模型，直接回固定样例，响应里 engine=mock 会如实标注
@@ -171,15 +190,23 @@ def recognize(image: bytes, content_type: str | None = None) -> tuple[str, list[
         return _MOCK_RAW_TEXT, [dict(item) for item in _MOCK_ITEMS]
 
     try:
-        raw_text, items = (
-            _recognize_dify(image, content_type)
-            if engine == "dify"
-            else _recognize_vision(image, content_type)
-        )
-    except ReceiptError:
-        raise
+        if engine == "rapidocr":
+            raw_text, items = local_ocr.recognize(image)
+        elif engine == "dify":
+            raw_text, items = _recognize_dify(image, content_type)
+        else:
+            raw_text, items = _recognize_vision(image, content_type)
+        if not items:
+            raise ReceiptError(_NO_RESULT)
     except Exception as exc:  # 网络 / 超时 / 非 2xx / 返回结构异常
-        raise ReceiptError(f"小票识别调用失败：{exc}") from exc
+        if engine != "rapidocr" and local_ocr.is_available():
+            try:
+                raw_text, items = local_ocr.recognize(image)
+                _LAST_ENGINE.set("rapidocr")
+            except Exception as local_exc:
+                raise ReceiptError("云端与本地识别均失败，请检查图片或改用文本输入") from local_exc
+        else:
+            raise ReceiptError("小票识别失败，请检查图片及识别配置，或改用文本输入") from exc
 
     if not items:
         raise ReceiptError(_NO_RESULT)

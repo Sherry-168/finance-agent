@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import DEFAULT_USER_ID
 from app.core.db import get_db
-from app.core.response import ok
+from app.core.response import ApiError, PARAM_ERROR, ok
 from db import dao
 from logic.classify import known_categories
 from logic.money import cents_to_yuan
@@ -102,7 +102,10 @@ def _empty_slots(slots: dict) -> dict[str, Any]:
 @router.post("/query", summary="自然语言查账")
 def query_records(payload: QuestionRequest, conn: Any = Depends(get_db)) -> dict[str, Any]:
     """返回槽位、回答文案与明细表；数字全部由数据库聚合得出。"""
-    slots = extract_slots(payload.question)
+    try:
+        slots = extract_slots(payload.question)
+    except (ValueError, OverflowError):
+        raise ApiError(PARAM_ERROR, "查询时间范围无效，请输入有效的天数或月份")
     start, end_exclusive = slots["start"], slots["end"]
     # 内部左闭右开，对外契约 time_range 为闭区间
     end_inclusive = (date.fromisoformat(end_exclusive) - timedelta(days=1)).isoformat()
@@ -125,6 +128,9 @@ def query_records(payload: QuestionRequest, conn: Any = Depends(get_db)) -> dict
         base = dao.query_records(
             conn, start=base_start, end=base_end_exclusive, confirmed=1, user_id=DEFAULT_USER_ID
         )
+        if categories:
+            current = [row for row in current if row["category"] in categories]
+            base = [row for row in base if row["category"] in categories]
         base_label = _period_label(
             base_start,
             (date.fromisoformat(base_end_exclusive) - timedelta(days=1)).isoformat(),
@@ -162,6 +168,8 @@ def query_records(payload: QuestionRequest, conn: Any = Depends(get_db)) -> dict
         records = dao.query_records(
             conn, start=start, end=end_exclusive, confirmed=1, user_id=DEFAULT_USER_ID
         )
+        if categories:
+            records = [row for row in records if row["category"] in categories]
         if not records:
             return ok(
                 {

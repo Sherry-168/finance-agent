@@ -30,13 +30,16 @@ class BudgetRequest(BaseModel):
 
     month: str = Field(..., description="YYYY-MM")
     category: str | None = Field(None, description="8 类之一；null/空串表示总额预算")
-    amount: float = Field(..., gt=0, description="预算金额（元）")
+    amount: float = Field(..., ge=0.01, le=90_000_000_000_000, allow_inf_nan=False, description="预算金额（元）")
 
 
 def _check_month(month: str | None) -> str:
     month = month or dt.date.today().strftime("%Y-%m")
     if not _MONTH_RE.match(month):
         raise ApiError(PARAM_ERROR, "月份格式应为 YYYY-MM，例如 2026-11")
+    year, number = map(int, month.split("-"))
+    if year == 0 or (year == 9999 and number == 12):
+        raise ApiError(PARAM_ERROR, "月份超出支持的日期范围")
     return month
 
 

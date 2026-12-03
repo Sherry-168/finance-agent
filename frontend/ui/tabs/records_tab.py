@@ -8,6 +8,8 @@ Day 4 契约（docs/api.md §2.4）：
 """
 
 import re
+import math
+from datetime import date
 
 import gradio as gr
 
@@ -78,6 +80,14 @@ def _query(start, end, category, size: int, page: int):
     end = (end or "").strip()
     if start and not _DATE_RE.match(start) or end and not _DATE_RE.match(end):
         return [], _page_info_html(None, ""), c.tip("日期格式应为 YYYY-MM-DD，例如 2026-11-01。", kind="error"), page, []
+
+    try:
+        start_date = date.fromisoformat(start) if start else None
+        end_date = date.fromisoformat(end) if end else None
+    except ValueError:
+        return [], _page_info_html(None, ""), c.tip("请输入有效的日期。", kind="error"), page, []
+    if start_date and end_date and start_date > end_date:
+        return [], _page_info_html(None, ""), c.tip("开始日期不能晚于结束日期。", kind="error"), page, []
 
     result, notice = _fetch(start, end, category, page, size)
     if result is None:
@@ -153,7 +163,11 @@ def save_record(record_id, amount, category, merchant, occurred_at, note, start,
     record_id = _as_int(record_id)
     if record_id is None:
         return (c.tip("请先点击表格某一行载入要修改的记录。", kind="warn"), *current)
-    if amount is None or float(amount) <= 0:
+    try:
+        amount = float(amount) if not isinstance(amount, bool) else float("nan")
+    except (TypeError, ValueError, OverflowError):
+        amount = float("nan")
+    if not math.isfinite(amount) or amount <= 0:
         return (c.tip("金额必须大于 0。", kind="error"), *current)
     occurred_at = (occurred_at or "").strip()
     if occurred_at and not _DATE_RE.match(occurred_at):
@@ -177,7 +191,7 @@ def save_record(record_id, amount, category, merchant, occurred_at, note, start,
             return (c.tip(f"修改失败：{exc.message}", kind="error"), *current)
 
     return (
-        c.tip(f"记录 id {int(record_id)} 已保存修改。{f'<br>{notice}' if notice else ''}", kind="ok"),
+        c.tip(f"记录 id {int(record_id)} 已保存修改。{f' {notice}' if notice else ''}", kind="ok"),
         *_refresh_same_page(start, end, category_filter, size, page),
     )
 
@@ -202,7 +216,7 @@ def remove_record(record_id, confirm_delete, start, end, category_filter, size, 
             return (c.tip(f"删除失败：{exc.message}", kind="error"), False, *current)
 
     return (
-        c.tip(f"记录 id {int(record_id)} 已删除。{f'<br>{notice}' if notice else ''}", kind="ok"),
+        c.tip(f"记录 id {int(record_id)} 已删除。{f' {notice}' if notice else ''}", kind="ok"),
         False,
         *_refresh_same_page(start, end, category_filter, size, page),
     )
@@ -264,7 +278,7 @@ def batch_update(picked, items, amount, category, merchant, occurred_at, note, s
             payload["amount"] = float(amount)
         except (TypeError, ValueError):
             return (c.tip("金额必须大于 0。", kind="error"), *current)
-        if payload["amount"] <= 0:
+        if not math.isfinite(payload["amount"]) or payload["amount"] <= 0:
             return (c.tip("金额必须大于 0。", kind="error"), *current)
     if category:
         payload["category"] = category
@@ -287,7 +301,7 @@ def batch_update(picked, items, amount, category, merchant, occurred_at, note, s
             else:
                 failed.append(str(item.get("id")))
     tip = (
-        c.tip(f"已批量更正 {len(selected) - len(failed)} 条记录。{f'<br>{notice}' if notice else ''}", kind="ok")
+        c.tip(f"已批量更正 {len(selected) - len(failed)} 条记录。{f' {notice}' if notice else ''}", kind="ok")
         if not failed else c.tip(f"以下记录修改失败：{', '.join(failed)}", kind="error")
     )
     return (tip, *_refresh_same_page(start, end, category_filter, size, page))
@@ -313,7 +327,7 @@ def batch_delete(picked, items, confirm, start, end, category_filter, size, page
             else:
                 failed.append(str(item.get("id")))
     tip = (
-        c.tip(f"已删除 {len(selected) - len(failed)} 条记录。{f'<br>{notice}' if notice else ''}", kind="ok")
+        c.tip(f"已删除 {len(selected) - len(failed)} 条记录。{f' {notice}' if notice else ''}", kind="ok")
         if not failed else c.tip(f"以下记录删除失败：{', '.join(failed)}", kind="error")
     )
     return (tip, False, *_refresh_same_page(start, end, category_filter, size, page))
@@ -372,6 +386,8 @@ def build_records_tab() -> dict:
         c.empty_state("暂无数据", "点击「查询」加载明细；后端未启动时展示本地演示数据。")
     )
 
+    action_status = gr.HTML("", elem_id="records-action-status")
+
     # P0-4 空态跳转：gr.HTML 内按钮无法绑事件，用真实 Button + js 直点页签
     jump_chat_btn = gr.Button(
         "去对话页记一笔",
@@ -418,7 +434,7 @@ def build_records_tab() -> dict:
     with gr.Group(visible=False, elem_classes=["fa-flow-panel"]) as batch_panel:
         gr.HTML('<div class="fa-flow-hint">批量更正 · 不修改请留空（只写入填写过的字段）</div>')
         with gr.Row(elem_classes=["fa-toolbar", "fa-batch-form"]):
-            batch_amount = gr.Number(label="金额 (¥)", precision=2, minimum=0, scale=1)
+            batch_amount = gr.Number(value=None, label="金额 (¥)", precision=2, minimum=0, scale=1)
             batch_category = gr.Dropdown(label="类别", choices=[_ALL] + CATEGORIES, value=_ALL, scale=1)
             batch_occurred = gr.Textbox(
                 label="消费时间（YYYY-MM-DD）", placeholder="留空表示不修改",
@@ -492,7 +508,7 @@ def build_records_tab() -> dict:
         batch_update,
         inputs=[picked_state, last_items, batch_amount, batch_category, batch_merchant,
                 batch_occurred, batch_note, *page_inputs],
-        outputs=[status_area, *list_outputs],
+        outputs=[action_status, *list_outputs],
     ).then(clear_pick, inputs=None, outputs=clear_pick_outputs)
     batch_confirm.change(
         lambda checked: gr.update(interactive=bool(checked)),
@@ -504,18 +520,18 @@ def build_records_tab() -> dict:
     batch_delete_btn.click(
         batch_delete,
         inputs=[picked_state, last_items, batch_confirm, *page_inputs],
-        outputs=[status_area, batch_confirm, *list_outputs],
+        outputs=[action_status, batch_confirm, *list_outputs],
     ).then(clear_pick, inputs=None, outputs=clear_pick_outputs)
 
     update_btn.click(
         save_record,
         inputs=[record_id_input, amount_input, category_edit, merchant_input, occurred_edit, note_input, *page_inputs],
-        outputs=[status_area, *list_outputs],
+        outputs=[action_status, *list_outputs],
     )
     delete_btn.click(
         remove_record,
         inputs=[record_id_input, confirm_delete, *page_inputs],
-        outputs=[status_area, confirm_delete, *list_outputs],
+        outputs=[action_status, confirm_delete, *list_outputs],
     )
 
     def initial_load():

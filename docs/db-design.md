@@ -218,10 +218,11 @@ DAO 内部一律「分」。后端在出入参边界调用上述两个函数即�
 
 > 早期 `confirm_key` 草案（records 加列 + 唯一索引）在合并 main 时已被本方案取代，代码已回退。
 
-### 账本隔离（DEMO_LEDGER）
+### 演示数据来源隔离（实际路由）
 
-- `user_id` 即账本：个人账本 `demo_user`（`DEFAULT_USER`）、演示账本 `demo_ledger`（`DEMO_LEDGER`）。
-- `demo/reset` 只清演示账本，个人流水、预算、提醒保留。
+- DAO 支持 `user_id` 账本隔离。当前界面无账本切换器，因此演示路由使用当前用户，以 `source=demo` 区分演示流水。
+- `demo_budget_ownership(budget_id)` 跟踪演示加载实际新建的预算，外键删除级联；加载不覆盖已有预算，用户保存预算即移除演示所有权。
+- `demo/reset` 仅删除演示流水、仍归演示所有的预算，以及关联它们的提醒；个人流水、预算、提醒保留。旧版本没有所有权记录的预算保守保留。
 
 ---
 
@@ -230,7 +231,7 @@ DAO 内部一律「分」。后端在出入参边界调用上述两个函数即�
 - **↔ 李语琛（AI）**：完整字段契约见 §8.1。核心边界不变——8 类枚举由 `known_categories()` 注入 Prompt；
   分析类问句只解析 `类别 / 时间 / 比较对象 / 口径`，算数交给本层；歧义走 `clarify_question` 澄清、不落库。
 - **↔ 史雅萱（后端）**：只调 DAO 函数，不拼 SQL。函数清单见 `db/dao.py` 顶部 docstring。  
-  金额出入参用元，内部用分；确认键幂等语义见 §7；演示账本用 `DEMO_LEDGER`（`demo/load` 灌入、`demo/reset` 只清它）。
+  金额出入参用元，内部用分；确认键幂等语义见 §7；演示数据按上述来源及所有权限定清理范围。
 - **↔ 林丹苗（前端）**：`/stats/*` 与 `/budgets/alerts` 返回的金额单位——统计结果内部为分，  
   后端应在返回前转元，前端展示「元」。`status` 取值 `normal/warning/over`。
 - **↔ 江为（测试）**：demo CSV 字段 `date,time,description,merchant,amount,payment_method`，  

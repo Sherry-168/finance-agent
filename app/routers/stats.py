@@ -28,6 +28,10 @@ def _check_month(month: str | None) -> str:
     month = month or dt.date.today().strftime("%Y-%m")
     if not _MONTH_RE.match(month):
         raise ApiError(PARAM_ERROR, "月份格式应为 YYYY-MM，例如 2026-11")
+    try:
+        _month_bounds(month)
+    except (ValueError, OverflowError):
+        raise ApiError(PARAM_ERROR, "月份超出支持的日期范围")
     return month
 
 
@@ -89,11 +93,16 @@ def by_category(
     conn: Any = Depends(get_db),
 ) -> dict[str, Any]:
     """按类别汇总金额与笔数，ratio 为 0~1 小数，按金额降序。"""
-    if start and end:
-        start_day, end_day = start, end
+    if start is not None or end is not None:
+        if not start or not end:
+            raise ApiError(PARAM_ERROR, "开始日期和结束日期必须同时提供")
         try:
-            end_exclusive = (dt.date.fromisoformat(end_day) + dt.timedelta(days=1)).isoformat()
-        except ValueError:
+            first, last = dt.date.fromisoformat(start), dt.date.fromisoformat(end)
+            if first > last:
+                raise ValueError("开始日期晚于结束日期")
+            start_day = first.isoformat()
+            end_exclusive = (last + dt.timedelta(days=1)).isoformat()
+        except (ValueError, OverflowError):
             raise ApiError(PARAM_ERROR, "日期格式应为 YYYY-MM-DD")
     else:
         month = _check_month(month)

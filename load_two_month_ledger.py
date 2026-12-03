@@ -27,7 +27,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent
 LEDGER_PATH = Path(__file__).resolve().parent / "two_month_ledger.json"
 
 

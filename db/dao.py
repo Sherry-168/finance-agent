@@ -240,6 +240,12 @@ def set_budget(
            ON CONFLICT(user_id, category, month) DO UPDATE SET amount_cents=excluded.amount_cents""",
         (user_id, category or "", month, int(amount_cents)),
     )
+    # A user save adopts this budget, even if the chosen amount is unchanged.
+    conn.execute(
+        """DELETE FROM demo_budget_ownership WHERE budget_id IN
+           (SELECT id FROM budgets WHERE user_id=? AND month=? AND category=?)""",
+        (user_id, month, category or ""),
+    )
     conn.commit()
 
 
