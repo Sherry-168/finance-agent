@@ -18,6 +18,19 @@ SCHEMA_PATH = ROOT / "db" / "schema.sql"
 CATEGORIES_PATH = ROOT / "config" / "categories.json"
 
 DEFAULT_USER = "demo_user"
+# 演示账本（demo/load 灌入、demo/reset 只清这个账本，与个人账本 DEFAULT_USER 隔离）
+DEMO_LEDGER = "demo_ledger"
+
+# schema 版本号（PRAGMA user_version）：
+#   1 = 初始结构；2 = records 增加 confirm_key 幂等确认键（+ 唯一索引）
+SCHEMA_VERSION = 2
+
+
+class ConfirmKeyConflict(Exception):
+    """同一 confirm_key 被用于「内容不同」的流水（幂等键冲突）。
+
+    同键同内容是正常重试（返回原 id）；同键不同内容是客户端错误，后端据此返回冲突。
+    """
 
 
 def connect(db_path: str = "data/finance.db") -> sqlite3.Connection:
@@ -36,10 +49,61 @@ def connect(db_path: str = "data/finance.db") -> sqlite3.Connection:
 
 
 def init_db(conn: sqlite3.Connection) -> None:
-    """建表并写入分类体系。可重复调用（幂等）。"""
+    """建表、迁移旧库并写入分类体系。可重复调用（幂等）。"""
     conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+    migrate(conn)
     seed_categories(conn)
     conn.commit()
+
+
+def _current_schema_version(conn: sqlite3.Connection) -> int:
+    """读 PRAGMA user_version。"""
+    return int(conn.execute("PRAGMA user_version").fetchone()[0])
+
+
+def _snapshot(conn: sqlite3.Connection) -> dict[str, int]:
+    """迁移一致性快照：流水条数、金额合计、预算条数。"""
+    return {
+        "records_count": int(conn.execute("SELECT COUNT(*) AS n FROM records").fetchone()["n"]),
+        "records_sum_cents": int(
+            conn.execute("SELECT COALESCE(SUM(amount_cents), 0) AS s FROM records").fetchone()["s"]
+        ),
+        "budgets_count": int(conn.execute("SELECT COUNT(*) AS n FROM budgets").fetchone()["n"]),
+    }
+
+
+def migrate(conn: sqlite3.Connection) -> dict[str, int]:
+    """把旧库升级到当前 SCHEMA_VERSION（幂等）。
+
+    迁移只做「加列 + 建索引」，不改动、不重算任何数据；迁移前后做一致性快照校验
+    （流水条数、金额合计、预算条数必须完全一致），不一致直接抛错，避免静默丢数据。
+
+    返回 {'from', 'to', 'migrated', 'records_count', 'records_sum_cents', 'budgets_count'}。
+    """
+    from_ver = _current_schema_version(conn)
+    if from_ver >= SCHEMA_VERSION:
+        return {"from": from_ver, "to": from_ver, "migrated": False}
+
+    before = _snapshot(conn)
+
+    if from_ver < 2:
+        # v1 -> v2：records 增加 confirm_key 列 + 唯一索引（部分索引，仅约束非空键）
+        columns = {r["name"] for r in conn.execute("PRAGMA table_info(records)").fetchall()}
+        if "confirm_key" not in columns:
+            conn.execute("ALTER TABLE records ADD COLUMN confirm_key TEXT")
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_records_confirm "
+            "ON records(user_id, confirm_key) WHERE confirm_key IS NOT NULL"
+        )
+
+    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    conn.commit()
+
+    after = _snapshot(conn)
+    if before != after:
+        raise RuntimeError(f"数据库迁移前后数据不一致：迁移前 {before}，迁移后 {after}")
+
+    return {"from": from_ver, "to": SCHEMA_VERSION, "migrated": True, **after}
 
 
 def seed_categories(conn: sqlite3.Connection) -> None:
@@ -85,17 +149,50 @@ def from_slot_json(fields: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _same_record_content(row: Any, record: dict[str, Any]) -> bool:
+    """判断库里已有行与待入库记录是否「内容一致」（幂等重试判定）。
+
+    只比较业务字段：金额/类别/商户/时间/备注。source / raw_text / confirmed 不参与
+    （重试时这些可能略有差异，但业务上是同一笔）。
+    """
+    return (
+        int(row["amount_cents"]) == int(record["amount_cents"])
+        and (row["category"] or "其他") == (record.get("category") or "其他")
+        and (row["merchant"] or None) == (record.get("merchant") or None)
+        and row["occurred_at"] == record["occurred_at"]
+        and (row["note"] or None) == (record.get("note") or None)
+    )
+
+
 def add_record(
     conn: sqlite3.Connection,
     record: dict[str, Any],
     user_id: str = DEFAULT_USER,
     confirmed: int = 1,
+    confirm_key: str | None = None,
 ) -> int:
-    """入库一条记录，返回自增 id。confirmed 默认 1（确认入库），草稿传 0。"""
+    """入库一条记录，返回自增 id。confirmed 默认 1（确认入库），草稿传 0。
+
+    confirm_key：幂等确认键（可选）。传了则启用幂等：
+    - 同键同内容 → 返回已有记录的 id（「写入成功但响应丢失」的重试不重复入账）；
+    - 同键不同内容 → 抛 ConfirmKeyConflict（后端据此返回「冲突」）。
+    """
+    if confirm_key is not None:
+        existing = conn.execute(
+            "SELECT * FROM records WHERE user_id = ? AND confirm_key = ?",
+            (user_id, confirm_key),
+        ).fetchone()
+        if existing is not None:
+            if _same_record_content(existing, record):
+                return int(existing["id"])
+            raise ConfirmKeyConflict(
+                f"确认键 {confirm_key!r} 已被另一条内容不同的流水使用（已存在记录 id={existing['id']}）"
+            )
+
     cur = conn.execute(
         """INSERT INTO records
-           (user_id, amount_cents, category, merchant, occurred_at, source, raw_text, note, confirmed)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+           (user_id, amount_cents, category, merchant, occurred_at, source, raw_text, note, confirmed, confirm_key)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             user_id,
             int(record["amount_cents"]),
@@ -106,6 +203,7 @@ def add_record(
             record.get("raw_text"),
             record.get("note"),
             int(confirmed),
+            confirm_key,
         ),
     )
     conn.commit()
