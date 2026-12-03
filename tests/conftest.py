@@ -58,7 +58,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.core.db import get_connection, init_database  # noqa: E402
 from app.main import app  # noqa: E402
 
-_BUSINESS_TABLES = ("records", "budgets", "notifications", "sessions")
+_BUSINESS_TABLES = ("records", "budgets", "notifications", "sessions", "draft_confirmations")
 
 
 @pytest.fixture(scope="session")
