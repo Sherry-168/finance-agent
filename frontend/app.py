@@ -132,9 +132,9 @@ GOTO_BUDGET_JS = (
     "}"
 )
 
-GOTO_STATS_JS = (
+GOTO_DEMO_JS = (
     "() => {"
-    "  const el = document.getElementById('sidebar-stats');"
+    "  const el = document.getElementById('sidebar-demo');"
     "  if (el) { (el.querySelector('button') || el).click(); }"
     "}"
 )
@@ -444,18 +444,6 @@ DEMO_STYLE_CSS = """
 
 def demo_style_on():
     return f"<style>{DEMO_STYLE_CSS}</style>"
-
-
-def demo_style_off():
-    return ""
-
-
-def notify_demo_ready():
-    gr.Info("演示数据已就绪，已切到「统计图表」页")
-
-
-def notify_demo_reset():
-    gr.Info("演示数据已清空，页面回到空态")
 
 
 def dismiss_banner(items: list, dismissed):
@@ -810,23 +798,6 @@ def create_app() -> gr.Blocks:
         ):
             event.then(refresh_shell, inputs=banner_inputs, outputs=shell_outputs, show_progress="hidden")
 
-        # ---------------------------------------------------------- 一键演示编排
-        style_outputs = [demo_style_area]
-
-        def wire_demo_ready(event):
-            event.then(refresh_shell, inputs=banner_inputs, outputs=shell_outputs, show_progress="hidden")
-            event.then(demo_style_on, inputs=None, outputs=style_outputs)
-            event.then(notify_demo_ready, inputs=None, outputs=None)
-            event.then(fn=None, inputs=None, outputs=None, js=GOTO_STATS_JS)
-
-        def wire_demo_reset(event):
-            event.then(refresh_shell, inputs=banner_inputs, outputs=shell_outputs, show_progress="hidden")
-            event.then(demo_style_off, inputs=None, outputs=style_outputs)
-            event.then(notify_demo_reset, inputs=None, outputs=None)
-
-        wire_demo_ready(demo_handles["load_event"])
-        wire_demo_reset(demo_handles["reset_event"])
-
         # 重播横幅：后端已读重置后，必须同步清空本地已读指纹，否则横幅仍被乐观隐藏。
         replay_event = demo_handles["replay_event"]
         replay_event.then(lambda: [], inputs=None, outputs=[dismissed_state])
@@ -838,7 +809,8 @@ def create_app() -> gr.Blocks:
         quick_demo_event = quick_demo_btn.click(
             demo_load, inputs=None, outputs=[demo_handles["result_area"]],
         )
-        wire_demo_ready(quick_demo_event)
+        quick_demo_event.then(demo_style_on, inputs=None, outputs=[demo_style_area])
+        quick_demo_event.then(fn=None, inputs=None, outputs=None, js=GOTO_DEMO_JS)
 
         timer = gr.Timer(60)
         timer.tick(refresh_shell, inputs=banner_inputs, outputs=shell_outputs, show_progress="hidden")

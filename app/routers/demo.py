@@ -7,17 +7,17 @@
 from __future__ import annotations
 
 import csv
-import datetime as dt
 from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from app.core.config import DEFAULT_USER_ID, PROJECT_ROOT
+from app.core.config import PROJECT_ROOT
 from app.core.db import get_db
 from app.core.response import ApiError, NOT_FOUND, ok
 from db import dao
+from logic.budget import remind_text
 from logic.classify import classify
-from logic.money import yuan_to_cents
+from logic.money import cents_to_yuan, yuan_to_cents
 
 router = APIRouter(prefix="/demo", tags=["demo"])
 
@@ -25,11 +25,11 @@ SAMPLE_CSV = PROJECT_ROOT / "demo_bills.csv"
 LEGACY_SAMPLE_CSV = PROJECT_ROOT / "data" / "sample_transactions.csv"
 
 # 演示预算：刻意覆盖 normal / warning / over 三态，方便答辩展示预警效果
-_DEMO_BUDGETS: list[tuple[str | None, int]] = [
-    (None, 4000),
-    ("餐饮", 1200),
-    ("交通", 500),
-    ("娱乐", 100),
+_DEMO_BUDGETS = [
+    (None, 400_000),
+    ("餐饮", 120_000),
+    ("交通", 50_000),
+    ("娱乐", 10_000),
 ]
 
 
@@ -61,38 +61,16 @@ def _read_sample_rows() -> list[dict[str, Any]]:
     return records
 
 
-def _seed_budgets(conn, month: str) -> None:
-    """布置演示预算（同月同维度覆盖），制造预警与超支两种状态。"""
-    for category, amount in _DEMO_BUDGETS:
-        dao.set_budget(
-            conn,
-            month=month,
-            amount_cents=amount * 100,
-            category=category,
-            user_id=DEFAULT_USER_ID,
-        )
-
-
 @router.post("/load", summary="灌入演示数据")
 def load_demo(conn: Any = Depends(get_db)) -> dict[str, Any]:
     """导入示例账单并布置预算；已导入过则幂等返回，不重复堆数据。"""
-    existing = [
-        record
-        for record in dao.query_records(conn, user_id=DEFAULT_USER_ID)
-        if record["source"] == "demo"
-    ]
-    if existing:
-        return ok(
-            {
-                "records": len(existing),
-                "months": len({record["occurred_at"][:7] for record in existing}),
-                "receipts": 0,
-            }
-        )
-
-    records = _read_sample_rows()
-    dao.add_records(conn, records, user_id=DEFAULT_USER_ID, confirmed=1)
-    _seed_budgets(conn, dt.date.today().strftime("%Y-%m"))
+    if not dao.count_records(conn, user_id=dao.DEMO_LEDGER):
+        records = _read_sample_rows()
+        if not records:
+            raise ApiError(NOT_FOUND, "示例账单为空")
+        month = max(row["occurred_at"][:7] for row in records)
+        dao.seed_demo_ledger(conn, records, month, _DEMO_BUDGETS)
+    records = dao.query_records(conn, user_id=dao.DEMO_LEDGER)
 
     return ok(
         {
@@ -105,19 +83,35 @@ def load_demo(conn: Any = Depends(get_db)) -> dict[str, Any]:
 
 @router.post("/reset", summary="清空演示数据")
 def reset_demo(conn: Any = Depends(get_db)) -> dict[str, Any]:
-    """删除该用户全部流水、预算与提醒，返回删除条数（前端需二次确认）。
+    return ok(dao.reset_demo_ledger(conn))
 
-    提醒必须一起清：`notifications` 里残留的「已读」记录会让同 key 的新提醒被判为
-    「已关闭」，重新灌入演示数据并制造超支后横幅永远不再弹出——评审「清空 → 重演」
-    这条常用路径会直接翻车。
-    """
-    deleted_records = dao.delete_all_records(conn, user_id=DEFAULT_USER_ID)
-    deleted_budgets = dao.delete_all_budgets(conn, user_id=DEFAULT_USER_ID)
-    deleted_notifications = dao.clear_notifications(conn, user_id=DEFAULT_USER_ID)
-    return ok(
-        {
-            "deleted_records": deleted_records,
-            "deleted_budgets": deleted_budgets,
-            "deleted_notifications": deleted_notifications,
-        }
-    )
+
+@router.get("/preview", summary="查看演示账本")
+def preview_demo(conn: Any = Depends(get_db)) -> dict[str, Any]:
+    """在演示入口集中展示分月统计、近期流水和样例预算。"""
+    records = dao.query_records(conn, user_id=dao.DEMO_LEDGER, confirmed=1)
+    totals: dict[str, int] = {}
+    for row in records:
+        month = row["occurred_at"][:7]
+        totals[month] = totals.get(month, 0) + row["amount_cents"]
+    budget_month = max(totals, default=None)
+    budgets = dao.budget_alerts(conn, budget_month, user_id=dao.DEMO_LEDGER) if budget_month else []
+    return ok({
+        "monthly_totals": [
+            {"month": month, "total": float(cents_to_yuan(total))}
+            for month, total in sorted(totals.items(), reverse=True)
+        ],
+        "recent_records": [
+            {"date": row["occurred_at"][:10], "category": row["category"], "merchant": row["merchant"],
+             "amount": float(cents_to_yuan(row["amount_cents"]))}
+            for row in records[:10]
+        ],
+        "budget_month": budget_month,
+        "budgets": [
+            {"category": row["category"], "status": row["status"], "used_ratio": row["used_ratio"],
+             "spent": float(cents_to_yuan(row["spent_cents"])), "limit": float(cents_to_yuan(row["limit_cents"])),
+             "remaining": float(cents_to_yuan(row["remaining_cents"])),
+             "reminder": remind_text(row["category"], row)}
+            for row in budgets
+        ],
+    })

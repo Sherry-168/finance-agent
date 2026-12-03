@@ -173,10 +173,11 @@ def test_parser_uses_dify_and_takes_first(monkeypatch):
     assert fields["amount"] == 25.5
     assert fields["category"] == "餐饮"
     assert fields["merchant"] == "瑞幸"
+    assert fields["_parser_engine"] == "dify"
 
 
 def test_parser_falls_back_to_rules_when_dify_breaks(monkeypatch):
-    """Dify 挂掉不能让记账链路挂掉：静默降级到规则解析。"""
+    """Dify 不可用时仍可记账，规则兜底须明确标记。"""
     monkeypatch.setattr(parser, "parser_provider", lambda: "dify")
 
     def boom(text, **kwargs):
@@ -187,6 +188,21 @@ def test_parser_falls_back_to_rules_when_dify_breaks(monkeypatch):
     fields = parser.parse_text("昨天打车32块")
     assert fields["amount"] == 32.0
     assert fields["category"] == "交通"
+    assert fields["_parser_engine"] == "rules"
+
+
+def test_text_draft_reports_engine_and_asks_for_missing_fields(api, monkeypatch):
+    monkeypatch.setattr(parser, "parser_provider", lambda: "dify")
+    monkeypatch.setattr(dify, "run_workflow", lambda text: {"amount": 32, "category": "交通"})
+    draft = api.post("/api/v1/records/parse", json={"text": "打车 32 块"}).json()["data"]
+    assert draft["parser_engine"] == "dify"
+    assert draft["missing_fields"] == ["occurred_at"]
+    assert draft["clarify_question"]
+
+    monkeypatch.setattr(dify, "run_workflow", lambda text: {"result": "无法解析"})
+    draft = api.post("/api/v1/records/parse", json={"text": "昨天打车 32 块"}).json()["data"]
+    assert draft["parser_engine"] == "rules"
+    assert draft["fields"]["amount"] == 32
 
 
 def test_parse_text_many_with_dify_array(monkeypatch):

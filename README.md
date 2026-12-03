@@ -123,7 +123,7 @@ docker compose up --build
 > 页面截图：当前开发环境没有浏览器自动化工具，无法生成真实截图；请在可浏览环境打开前端后，将各 Tab 截图保存到 `docs/screenshots/` 并在本表补充引用。
 
 > **数据持久化**：`docker-compose.yml` 用**目录挂载**（宿主 `./data` ⇄ 容器 `/app/data`），数据库文件为容器内 `/app/data/finance.db`，容器重建、镜像升级都不丢数据。
-> 由于是绑定挂载，`docker compose down -v` **不会**删除数据；要清空数据请删除宿主 `data/finance.db`，或在界面「演示数据」页点击「清空演示数据」（等价于调用 `POST /demo/reset`）。
+> Compose 只在本机回环地址开放端口。重建容器时继续挂载同一个 `./data` 目录即可读回旧库。启动会补建缺少的表。界面「清空演示数据」只清理演示账本，旧版本已写入个人账本的记录会保留。
 > 端口：后端 `8000`、前端 `7860`，均由 compose 显式声明。
 >
 > 已实测（Windows 11 + Docker Desktop 29.9.3）：`docker compose up --build` 后 backend 状态 `healthy`、前端 `7860` 返回 200、`/api/v1/stats/summary` 等接口返回真实数据；容器重建后 `./data/finance.db` 中的流水与预算仍在。
@@ -169,10 +169,14 @@ cd frontend && python app.py
 | CORS_ORIGINS | * | 逗号分隔的允许来源；`*` 方便评审机器直连 8000 |
 | MAX_UPLOAD_MB | 10 | 语音与图片上传体积上限 |
 | DB_PATH | data/finance.db | SQLite 路径；容器内被 compose 覆盖为 `/app/data/finance.db` |
-| DEFAULT_USER_ID | demo_user | 单用户演示版固定用户 ID |
+| DEFAULT_USER_ID | demo_user | 本机个人账本标识，`demo_ledger` 保留给样例 |
 | API_BASE_URL | http://localhost:8000/api/v1 | 前端请求地址；容器内为 `http://backend:8000/api/v1` |
 | FRONTEND_HOST / FRONTEND_PORT | 0.0.0.0 / 7860 | 前端监听地址与端口 |
 | MOCK_FALLBACK | 0 | `1` 时前端在接口不可用时降级到本地假数据；**默认关闭**，评审须看到数据库真实数据 |
+
+Compose 从项目的 `.env` 和进程环境读取后端配置，缺省值由 `app/core/config.py` 提供。默认语音设置为百炼 `qwen3-asr-flash`、`chat` 协议、`base64` 音频格式。本地和容器共用这组默认值。
+
+文本草稿的 `parser_engine` 会显示本轮采用 Dify、直连文本模型或规则解析。Dify 记账可用 `python scripts/check_dify.py` 验证。查账和预算提醒目前由本地数据和规则计算。`app/agent_analysis.py` 与 `app/agent_remind.py` 是独立原型，接入页面前需确认团队选型、工作流契约和授权。
 
 > 真实密钥不得提交到仓库（`.env` 已在 `.gitignore` 中）。
 
@@ -213,7 +217,7 @@ cd frontend && python app.py
 
 ### 8.1 准备演示数据
 
-进入「演示数据」Tab，点「灌入演示数据」（`POST /demo/load`），预期提示 `60 条流水 / 2 个月份`（来自根目录 `demo_bills.csv`），并自动布置 4 条当月预算（总额 4000、餐饮 1200、交通 500、娱乐 100）。重复点击不会重复灌入（幂等）。
+在「演示入口」点击「一键灌入演示数据」（`POST /demo/load`），即可查看样例分月支出、近期明细和样例最近一月的 4 条预算。重复加载沿用已导入的演示账本。
 
 ### 8.2 功能 1：自然语言记账 + 入库
 

@@ -68,25 +68,38 @@ def test_smoke_script_actually_imports():
 
 
 def test_demo_reset_clears_notifications(api, conn):
-    """Bug2：重置演示数据必须连提醒一起清，否则重置后同 key 提醒永久消失。"""
+    """演示操作隔离个人流水、预算及提醒，并能在重置后重新加载样例。"""
     api.post("/api/v1/budgets", json={"month": MONTH, "category": "娱乐", "amount": 100})
     _add(api, 200, "娱乐")
     api.get("/api/v1/alerts", params={"month": MONTH})  # 生成超支提醒
+    personal_records = dao.query_records(conn)
+    personal_budgets = dao.list_budgets(conn, month=MONTH)
+    personal_notifications = dao.list_notifications(conn)
+    assert personal_notifications
 
-    assert dao.count_unread_notifications(conn) >= 1
+    first_load = api.post("/api/v1/demo/load").json()["data"]
+    assert first_load["records"] > 0
+    assert api.post("/api/v1/demo/load").json()["data"] == first_load
+    preview = api.get("/api/v1/demo/preview").json()["data"]
+    assert len(preview["monthly_totals"]) == first_load["months"]
+    assert len(preview["recent_records"]) == 10
+    assert len(preview["budgets"]) == 4
+    demo_month = preview["budget_month"]
+    dao.set_budget(conn, demo_month, 1, user_id=dao.DEMO_LEDGER)
+    dao.scan_and_notify(conn, month=demo_month, user_id=dao.DEMO_LEDGER)
+    assert dao.count_unread_notifications(conn, user_id=dao.DEMO_LEDGER)
 
     body = api.post("/api/v1/demo/reset").json()
     assert body["code"] == 0
+    assert body["data"]["deleted_records"] == first_load["records"]
+    assert body["data"]["deleted_budgets"] == 4
     assert body["data"]["deleted_notifications"] >= 1
-    assert dao.list_notifications(conn) == [], "重置后 notifications 表必须为空"
-
-    # 重新灌入演示数据 + 制造超支 → 提醒应作为全新未读出现
-    api.post("/api/v1/demo/load")
-    api.post("/api/v1/budgets", json={"month": MONTH, "category": "娱乐", "amount": 100})
-    _add(api, 150, "娱乐")
-    items = api.get("/api/v1/alerts", params={"month": MONTH}).json()["data"]["items"]
-    ent = [i for i in items if i.get("category") == "娱乐" and i["type"] == "budget_over"]
-    assert ent and ent[0]["is_read"] == 0, "重置后同条件超支提醒必须重新弹出"
+    assert dao.list_notifications(conn, user_id=dao.DEMO_LEDGER) == []
+    assert dao.query_records(conn) == personal_records
+    assert dao.list_budgets(conn, month=MONTH) == personal_budgets
+    assert dao.list_notifications(conn) == personal_notifications
+    assert api.get("/api/v1/demo/preview").json()["data"]["monthly_totals"] == []
+    assert api.post("/api/v1/demo/load").json()["data"] == first_load
 
 
 def test_same_category_anomalies_deduped(api, conn):

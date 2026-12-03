@@ -4,7 +4,7 @@ name: CI
 # 「报告说 137 passed、仓库里 134」这种情况就是靠人眼核对才发现的。
 on:
   push:
-    branches: [main, "fix/**", "feature/**", "feat/**"]
+    branches: [main, "fix/**", "feature/**", "feat/**", "codex/**"]
   pull_request:
   workflow_dispatch:
 
@@ -39,3 +39,43 @@ jobs:
 
       - name: 核心逻辑自检（不依赖 pytest）
         run: python scripts/selfcheck.py
+
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 利用样例配置验证容器透传和数据库持久化
+        run: |
+          cat > .env <<'EOF'
+          DIFY_USER=compose-test
+          DIFY_TIMEOUT=7
+          ASR_PROTOCOL=chat
+          ASR_AUDIO_STYLE=data_url
+          ASR_TIMEOUT=8
+          EOF
+          trap 'docker compose down' EXIT
+          docker compose build --build-arg PIP_INDEX_URL=https://pypi.org/simple backend
+          docker compose up -d --wait backend
+          docker compose exec -T backend python - <<'PY'
+          from app.core import config
+          from app.core.db import get_connection
+          from db import dao
+
+          assert (config.DIFY_USER, config.DIFY_TIMEOUT) == ("compose-test", 7)
+          assert (config.ASR_PROTOCOL, config.ASR_AUDIO_STYLE, config.ASR_TIMEOUT) == ("chat", "data_url", 8)
+          assert config.ASR_MODEL == "qwen3-asr-flash"
+          with get_connection() as conn:
+              dao.add_record(conn, {"amount_cents": 3215, "category": "交通", "occurred_at": "2026-11-25"})
+              dao.set_budget(conn, "2026-11", 10000, "交通")
+          PY
+          docker compose up -d --wait --force-recreate backend
+          docker compose exec -T backend python - <<'PY'
+          from app.core.db import get_connection
+          from db import dao
+
+          with get_connection() as conn:
+              assert [row["amount_cents"] for row in dao.query_records(conn)] == [3215]
+              assert dao.get_budget(conn, "2026-11", "交通") == 10000
+          PY

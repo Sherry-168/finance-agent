@@ -65,6 +65,34 @@ def test_confirm_once_idempotent(conn):
     assert dao.count_records(conn) == 1
 
 
+def test_upgrade_legacy_sqlite_and_reopen(conn):
+    """旧库没有确认凭据或提醒表，启动补建后原流水和预算仍可读。"""
+    import tempfile
+    from contextlib import closing
+
+    with tempfile.TemporaryDirectory() as directory:
+        path = f"{directory}/legacy.sqlite"
+        with closing(dao.connect(path)) as old:
+            conn.backup(old)
+            old.executescript("DROP TABLE notifications; DROP TABLE draft_confirmations;")
+            original_id = dao.add_record(old, _rec(3215))
+            dao.set_budget(old, "2026-11", 12345, "餐饮")
+
+        with closing(dao.connect(path)) as upgraded:
+            dao.init_db(upgraded)
+            first_id, created = dao.confirm_once(upgraded, _rec(2000), dao.DEFAULT_USER, "upgrade-test")
+            assert created
+
+        with closing(dao.connect(path)) as reopened:
+            dao.init_db(reopened)
+            assert dao.get_record(reopened, original_id)["amount_cents"] == 3215
+            assert dao.get_budget(reopened, "2026-11", "餐饮") == 12345
+            assert dao.confirm_once(reopened, _rec(2000), dao.DEFAULT_USER, "upgrade-test") == (first_id, False)
+            records = dao.query_records(reopened)
+            assert len(records) == 2
+            assert sum(row["amount_cents"] for row in records) == 5215
+
+
 def test_confirm_once_conflict(conn):
     """同 draft_id 不同内容 → 抛 ValueError，且第二条不落库。"""
     dao.confirm_once(conn, _rec(1000), user_id=dao.DEFAULT_USER, draft_id="draft-2")
