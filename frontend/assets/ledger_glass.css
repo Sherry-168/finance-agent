@@ -6879,6 +6879,11 @@ body{
     inset-inline-end:10px!important;
 }
 @media (max-width:420px){
+    .ledger-stats .fa-stats-toolbar > .form{
+        display:grid!important;
+        grid-template-columns:repeat(2,minmax(0,1fr))!important;
+        width:100%!important;
+    }
     .ledger-stats .fa-stats-toolbar #stats-month-input{
         grid-column:1 / -1!important;
     }
