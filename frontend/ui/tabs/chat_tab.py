@@ -14,6 +14,7 @@ import re
 import math
 import uuid
 from copy import deepcopy
+from pathlib import Path
 
 import gradio as gr
 
@@ -996,6 +997,9 @@ def build_chat_tab() -> dict:
                 label="记账对话",
                 value=[{"role": "assistant", "content": GREETING}],
                 autoscroll=True,  # 新消息自动滚动到底部（week2 P0-2 / P1-3）
+                avatar_images=(
+                    None, Path(__file__).resolve().parents[2] / "assets" / "mascot.jpg"
+                ),
                 elem_classes=["fa-chat"],
             )
 

@@ -43,7 +43,7 @@ def _rows(items: list) -> list:
                 str(item.get("id") or "--"),
                 item.get("occurred_at") or "--",
                 _fmt_amount(item.get("amount")),
-                item.get("category") or "--",
+                c.category_chip(str(item.get("category") or "--")),
                 item.get("merchant") or "—",
                 item.get("note") or "—",
                 _SOURCE_LABELS.get(source, source or "—"),
@@ -362,7 +362,7 @@ def build_records_tab() -> dict:
 
     table = gr.Dataframe(
         headers=["ID", "消费时间", "金额 (¥)", "类别", "商户", "备注", "来源", "状态"],
-        datatype=["str"] * 8,
+        datatype=["str", "str", "str", "html", "str", "str", "str", "str"],
         value=[],
         interactive=False,
         wrap=True,

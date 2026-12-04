@@ -11,12 +11,10 @@ import json
 
 import plotly.graph_objects as go
 
-# 字体三栈：与 theme.py / style.css 的设计令牌一致，全部本地字体、离线可用
-# --font-sans / --font-num / --font-title
+# 全局统一字体：正文、标题、数字共用一套本地字体栈（与 ledger_glass.css --font-ui 一致）
 FONT_SANS = "'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', -apple-system, 'Segoe UI', sans-serif"
-FONT_NUM = "'Bahnschrift', 'DIN Alternate', 'Roboto Condensed', Consolas, monospace"
-# 风格3「粉紫玻璃」：标题改无衬线，与 CSS --font-title 同源
-FONT_TITLE = "'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif"
+FONT_NUM = FONT_SANS
+FONT_TITLE = FONT_SANS
 PLOTLY_FONT = FONT_SANS  # 保留旧名以兼容既有引用
 
 # 类别 8 色：风格3粉紫蓝柔和色板，与 style.css --fa-cat-* 完全一致

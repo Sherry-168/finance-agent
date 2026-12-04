@@ -69,9 +69,11 @@
     --fa-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 8px 24px rgba(15, 23, 42, .07);
     --fa-shadow-lg: 0 2px 6px rgba(15, 23, 42, .06), 0 20px 48px rgba(15, 23, 42, .10);
 
-    --font-sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", -apple-system, "Segoe UI", sans-serif;
-    --font-num: "Bahnschrift", "DIN Alternate", "Roboto Condensed", Consolas, monospace;
-    --font-title: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    /* 全局统一字体：正文、标题、数字共用一套本地字体栈（离线可用） */
+    --font-ui: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", -apple-system, "Segoe UI", sans-serif;
+    --font-sans: var(--font-ui);
+    --font-num: var(--font-ui);
+    --font-title: var(--font-ui);
     --fa-seal: #E86FA5;
     --fa-pressure-ok: #A8DFD4; --fa-pressure-warn: #F5D9A6; --fa-pressure-over: #F2A0BC;
     --fa-rule: 1px dashed var(--fa-border);
@@ -123,6 +125,18 @@
 
 button, input, textarea, select {
     font-family: inherit !important;
+}
+
+/* 统一 Gradio 组件内部字体：表格、标签、Markdown 等都跟随全局字体栈 */
+.gradio-container :where(button, input, textarea, select, table, th, td, label,
+    .prose, .markdown, .block, .wrap, .label-wrap) {
+    font-family: var(--font-ui) !important;
+}
+
+/* Plotly 图表内的 SVG 文本也跟随全局字体，避免出现 Open Sans */
+.gradio-container .js-plotly-plot .plotly,
+.gradio-container .js-plotly-plot .plotly text {
+    font-family: var(--font-ui) !important;
 }
 
 footer {
@@ -2643,20 +2657,27 @@ button[aria-busy="true"]::after {
 
 /* ---------- 全站通用：日期 / 月份滑动选择器 ---------- */
 .fa-date-picker{position:relative}
-.fa-date-trigger{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-height:32px;padding:0 9px;border:1px solid var(--fa-border);background:var(--fa-surface);color:var(--fa-ink);font-family:var(--font-num);font-size:1em;cursor:pointer}
-.fa-date-chevron{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;transition:transform var(--fa-motion-fast) var(--fa-ease)}
+.fa-date-trigger{position:relative;display:flex;align-items:center;justify-content:center;gap:0;width:100%;min-height:32px;padding:0 9px;border:1px solid var(--fa-border);background:var(--fa-surface);color:var(--fa-ink);font-family:var(--font-num);font-size:1em;cursor:pointer}
+.fa-date-trigger .fa-date-value{width:100%;text-align:center}
+/* 预算页月份是整行宽度，数字左对齐，与下方预算维度/金额保持一致 */
+#budget-month-input .fa-date-trigger{justify-content:flex-start!important;padding-left:12px!important}
+#budget-month-input .fa-date-value{text-align:left!important}
+.fa-date-chevron{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;transition:transform var(--fa-motion-fast) var(--fa-ease);position:absolute;right:9px;top:50%;margin-top:-6px}
 .fa-date-trigger[aria-expanded="true"] .fa-date-chevron{transform:rotate(180deg)}
-.fa-date-pop{position:absolute;z-index:60;top:calc(100% + 6px);left:0;width:260px;min-width:260px;padding:12px;border:1px solid var(--fa-border);border-radius:var(--fa-radius-ctrl);background:var(--fa-surface);box-shadow:0 8px 24px rgba(31,42,38,.14);animation:drop var(--fa-motion-fast) var(--fa-ease) both}
-.fa-date-cols{display:flex;gap:10px}
-.fa-date-col{flex:1 1 0;min-width:112px}
-.fa-date-col-head{text-align:center;font-size:12px;color:var(--fa-muted);padding-bottom:6px;border-bottom:1px solid var(--fa-border)}
-.fa-date-scroll{height:160px;overflow-y:auto;scrollbar-width:thin}
-.fa-date-opt{display:block;width:100%;padding:6px 0;border:0;background:transparent;color:var(--fa-ink-2);font-family:var(--font-num);font-size:13.5px;cursor:pointer;text-align:center}
-.fa-date-opt:hover{background:var(--fa-surface-2)}
-.fa-date-opt.is-active{background:var(--fa-brand-50);color:var(--fa-brand-900);font-weight:700}
-.fa-date-pop-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;padding-top:8px;border-top:1px solid var(--fa-border)}
-.fa-date-hint{font-size:11px;color:var(--fa-muted);white-space:nowrap}
-.fa-date-mini{margin-left:auto;padding:7px 18px;border:1px solid var(--fa-brand-600);border-radius:var(--fa-radius-ctrl);background:var(--fa-brand-700);color:#fff;font-family:inherit;font-size:13px;cursor:pointer}
+.fa-date-pop{position:absolute;z-index:60;top:calc(100% + 6px);left:0;width:100%;min-width:0;padding:7px;border:1px solid #E5E5EA;border-radius:12px;background:#fff;color:#111;box-shadow:0 12px 32px rgba(20,20,30,.16);box-sizing:border-box;animation:drop var(--fa-motion-fast) var(--fa-ease) both}
+.fa-cal-head{display:flex;align-items:center;justify-content:space-between;gap:4px;max-width:320px;margin:0 auto 2px;color:#111}
+.fa-cal-title{font-size:11.5px;font-weight:600;white-space:nowrap;text-align:center;flex:1}
+.fa-cal-nav{width:20px;height:20px;padding:0;border:0;border-radius:6px;background:transparent;color:#111;font-size:15px;line-height:1;cursor:pointer}
+.fa-cal-nav:hover{background:#F3F3F6}
+.fa-cal-week,.fa-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;width:100%;max-width:320px;margin:0 auto}
+.fa-cal-week span{font-size:9px;line-height:14px;color:#8A8A93;text-align:center}
+.fa-cal-grid{margin-top:1px;grid-auto-rows:22px!important}
+.fa-date-pop .fa-cal-grid .fa-cal-cell{position:relative;display:flex;align-items:center;justify-content:center;width:100%;min-width:0;height:22px!important;min-height:22px!important;max-height:22px!important;aspect-ratio:auto!important;padding:0!important;border:0;border-radius:6px;background:#fff;color:#111;font-family:inherit;font-size:10px;line-height:1;cursor:pointer;box-sizing:border-box}
+.fa-date-pop .fa-cal-grid .fa-cal-cell:hover{background:#F5F5F7}
+.fa-date-pop .fa-cal-grid .fa-cal-cell.is-muted{color:#C6C6CE}
+.fa-date-pop .fa-cal-grid .fa-cal-cell.is-selected{background:#fff!important;color:#111!important;font-weight:600;box-shadow:0 0 0 1px #111,0 3px 9px rgba(0,0,0,.16)!important;z-index:1}
+.fa-cal-months{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:3px;max-width:280px;grid-auto-rows:30px!important}
+.fa-date-pop .fa-cal-months .fa-cal-cell{height:30px!important;min-height:30px!important;max-height:30px!important;aspect-ratio:auto!important;font-size:11px}
 
 /* ---------- 统计页：语义配色与环图 ---------- */
 .fa-metric[data-tone]{position:relative;border-top:3px solid var(--fa-brand-600)}
@@ -2788,8 +2809,12 @@ body:not(.fa-view-chat) #view-banner-slot{display:none!important}
 .fa-chat-head{display:block!important;padding:0 18px!important;margin-bottom:8px}
 .fa-chat-head .fa-section-head{display:inline-block!important;padding:0!important}
 
-/* ③ 对话区：拉宽、限高、气泡严格包住文字（旧规则同时命中内外两层 .message） */
-.fa-chat-console{grid-template-columns:minmax(0,1fr) 300px!important;margin:0 18px!important}
+/* ③ 对话区：拉宽、限高、气泡严格包住文字（旧规则同时命中内外两层 .message）
+   固定右栏宽度只在桌面生效，窄屏交给下方单列断点，避免确认栏被压扁 */
+.fa-chat-console{margin:0 18px!important}
+@media (min-width:901px){
+  .fa-chat-console{grid-template-columns:minmax(0,1fr) 300px!important}
+}
 .fa-chat-main{padding:10px!important}
 .fa-chat{height:clamp(220px,32vh,320px)!important;width:100%!important;margin:0 0 8px!important;padding:0!important;overflow-y:auto!important}
 .fa-chat .wrapper,.fa-chat .wrapper>*{width:100%!important;min-width:0!important}
@@ -2823,7 +2848,10 @@ body:not(.fa-view-chat) #view-banner-slot{display:none!important}
 
 /* ⑦ 继续拉宽对话区、压缩对话高度、气泡严格包住文字 */
 .fa-content-col{padding-left:8px!important;padding-right:8px!important}
-.fa-chat-console{margin:0 8px!important;grid-template-columns:minmax(0,1fr) 280px!important}
+.fa-chat-console{margin:0 8px!important}
+@media (min-width:901px){
+  .fa-chat-console{grid-template-columns:minmax(0,1fr) 280px!important}
+}
 /* v3.16：消息区吃掉记账台剩余高度，输入栏沉到底部，消除输入栏下方大片空白。
    高度由父级 flex 分配 + overflow-y:auto 兜底，消息变多时只在区内滚动，不会把页面撑长。 */
 .fa-chat{height:auto!important;min-height:180px!important;max-height:none!important;flex:1 1 auto!important;overflow-y:auto!important}
@@ -3646,7 +3674,7 @@ body,
    ================================================================== */
 .fa-records-filter{
     display:grid!important;
-    grid-template-columns:repeat(4,116px) repeat(3,72px)!important;
+    grid-template-columns:repeat(4,132px) repeat(3,72px)!important;
     align-items:end!important;
     gap:8px!important;
     width:auto!important;
@@ -3658,11 +3686,11 @@ body,
 .fa-records-filter > .form{
     grid-column:1 / 5!important;
     display:grid!important;
-    grid-template-columns:repeat(4,116px)!important;
+    grid-template-columns:repeat(4,132px)!important;
     gap:8px!important;
-    width:488px!important;
-    min-width:488px!important;
-    max-width:488px!important;
+    width:552px!important;
+    min-width:552px!important;
+    max-width:552px!important;
     margin:0!important;
     padding:0!important;
     overflow:visible!important;
@@ -4046,6 +4074,115 @@ body,
 }
 
 /* ==================================================================
+   预算维度下拉：强制在控件下方展开，避免 Gradio 向上翻转后裁切选项
+   ================================================================== */
+#budget-category-input{
+    position:relative!important;
+    overflow:visible!important;
+}
+#budget-category-input .options{
+    position:absolute!important;
+    top:calc(100% + 6px)!important;
+    bottom:auto!important;
+    left:0!important;
+    right:auto!important;
+    width:100%!important;
+    max-height:240px!important;
+    overflow-y:auto!important;
+    z-index:2147480000!important;
+}
+#budget-category-input .wrap,
+#budget-category-input .wrap-inner,
+#budget-category-input .secondary-wrap{
+    overflow:visible!important;
+}
+.fa-panel:has(#budget-category-input),
+.fa-panel:has(#budget-category-input) .form,
+.fa-panel:has(#budget-category-input) .block{
+    overflow:visible!important;
+}
+
+/* 环图顺时针揭示由 app.py 的 STATS_PIE_HOVER_JS 逐帧驱动，
+   不再使用 CSS animation，避免 prefers-reduced-motion 将其禁用。 */
+#chart-pie-box .svg-container.fa-pie-pending{
+    -webkit-mask-image: conic-gradient(#000 0deg 0deg, transparent 0deg 360deg)!important;
+    mask-image: conic-gradient(#000 0deg 0deg, transparent 0deg 360deg)!important;
+}
+
+/* ==================================================================
+   统计筛选栏最终收口：两个输入同宽同高、标签同基线、间距 8px
+   （覆盖前面 278px / 1fr 等多套互相叠加的规则）
+   ================================================================== */
+.fa-stats-toolbar{
+    display:flex!important;
+    align-items:flex-end!important;
+    justify-content:flex-start!important;
+    gap:8px!important;
+    width:100%!important;
+    min-width:0!important;
+    flex-wrap:nowrap!important;
+}
+.fa-stats-toolbar > .form{
+    display:flex!important;
+    align-items:flex-end!important;
+    gap:8px!important;
+    width:auto!important;
+    min-width:0!important;
+    max-width:none!important;
+    flex:0 1 auto!important;
+    margin:0!important;
+    padding:0!important;
+    overflow:visible!important;
+}
+.fa-stats-toolbar > .form > .block{
+    display:flex!important;
+    flex-direction:column!important;
+    justify-content:flex-start!important;
+    flex:0 0 132px!important;
+    width:132px!important;
+    min-width:0!important;
+    max-width:none!important;
+    height:58px!important;
+    min-height:58px!important;
+    padding:0!important;
+    margin:0!important;
+}
+.fa-stats-toolbar .block label{
+    display:flex!important;
+    flex-direction:column!important;
+    justify-content:flex-start!important;
+    min-height:58px!important;
+    padding:0!important;
+    margin:0!important;
+}
+.fa-stats-toolbar .block .input-container{
+    margin:0!important;
+    padding:0!important;
+}
+.fa-stats-toolbar .block [data-testid="block-info"]{
+    display:block!important;
+    flex:0 0 18px!important;
+    height:18px!important;
+    line-height:18px!important;
+    margin:0 0 4px!important;
+    font-size:11.5px!important;
+    font-weight:500!important;
+}
+.fa-stats-toolbar .fa-date-value,
+.fa-stats-toolbar #stats-days-input input{
+    font-size:12.5px!important;
+    font-weight:500!important;
+}
+.fa-stats-toolbar #stats-days-input input{
+    padding-left:9px!important;
+}
+@media (max-width:640px){
+    .fa-stats-toolbar{flex-wrap:wrap!important}
+    .fa-stats-toolbar > .form{flex:1 1 100%!important;width:100%!important}
+    .fa-stats-toolbar > .form > .block{flex:1 1 0!important;width:auto!important;min-width:0!important}
+}
+
+/* ==================================================================
    v3.25 风格3「粉紫玻璃」视觉覆盖层
    ------------------------------------------------------------------
    来源：《风格3_UI设计结构与优化规范.md》 / 风格3_粉紫玻璃.html
@@ -4096,7 +4233,7 @@ body,
     --fa-cat-medical:#F28FA8;
     --fa-cat-education:#8FB8F0;
     --fa-cat-other:#D8CFA8;
-    --font-title:"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+    --font-title:var(--font-ui);
     --fa-shadow-sm:0 4px 12px rgba(140,115,200,.10);
     --fa-shadow:0 10px 28px rgba(140,115,200,.10);
     --fa-shadow-lg:0 12px 36px rgba(130,105,190,.14);
@@ -6070,11 +6207,17 @@ body{
 /* ① 框内数字字重 500：标签都是 500，数字原是 400 显得更细。
    月份 5876 行锁 400、天数走全局，这里按 ID 提权统一为 12.5px/500。 */
 .gradio-container.gradio-container-6-32-0 .contain .ledger-page #stats-month-input .fa-date-value,
+.gradio-container.gradio-container-6-32-0 .contain .ledger-page #budget-month-input .fa-date-value,
 .gradio-container.gradio-container-6-32-0 .contain .ledger-page #stats-days-input input.border-none,
 .gradio-container.gradio-container-6-32-0 .contain .ledger-records .fa-records-filter .fa-date-value,
 .gradio-container.gradio-container-6-32-0 .contain .ledger-records .fa-records-filter input.border-none{
     font-size:12.5px!important;
     font-weight:500!important;
+    color:#4C3B7A!important;
+}
+/* ①-2 草稿确认区的日期值也统一为主文字色 */
+.gradio-container .fa-confirm-col .fa-date-value{
+    color:#4C3B7A!important;
 }
 /* ② 按钮字重统一 600、字号 12.5px：渐变实心(一键灌入/保存预算/查询)
    与描边(清空/查看进度/重置/管理)文字视觉粗细一致。 */
@@ -6215,4 +6358,620 @@ body{
     transform: none !important;
     max-height: 240px !important;
     overflow-y: auto !important;
+}
+
+/* ==================================================================
+   启动屏 / 本地验证码登录 / 我的账户
+   ================================================================== */
+.fa-auth-screen.fa-auth-screen{
+    position:relative;
+    width:100%!important;
+    min-width:0!important;
+    height:100%!important;
+    min-height:100%!important;
+    padding:24px!important;
+    box-sizing:border-box!important;
+    align-items:center!important;
+    justify-content:center!important;
+    overflow:hidden!important;
+    background:transparent!important;
+    border:0!important;
+    box-shadow:none!important;
+}
+.fa-auth-screen::before,
+.fa-auth-screen::after{
+    content:"";
+    position:absolute;
+    border-radius:50%;
+    pointer-events:none;
+    filter:blur(2px);
+}
+.fa-auth-screen::before{
+    width:min(52vw,620px);height:min(52vw,620px);
+    left:-14vw;top:-24vw;
+    background:radial-gradient(circle,rgba(246,165,192,.24),transparent 68%);
+}
+.fa-auth-screen::after{
+    width:min(48vw,560px);height:min(48vw,560px);
+    right:-12vw;bottom:-22vw;
+    background:radial-gradient(circle,rgba(169,190,245,.28),transparent 68%);
+}
+.fa-splash-content.fa-splash-content{
+    position:relative;z-index:1;
+    display:flex!important;flex-direction:column!important;
+    align-items:center!important;justify-content:center!important;
+    gap:0!important;width:100%!important;max-width:420px!important;
+    padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important;
+    animation:fa-auth-enter .55s var(--fa-ease) both;
+}
+.fa-splash-mascot.fa-splash-mascot{
+    width:min(46vw,280px)!important;min-width:0!important;max-width:280px!important;
+    height:auto!important;min-height:0!important;margin:0 auto 20px!important;
+    padding:0!important;border:0!important;border-radius:36px!important;
+    background:transparent!important;box-shadow:0 20px 56px rgba(169,138,224,.20)!important;
+    overflow:visible!important;
+}
+.fa-splash-mascot.fa-splash-mascot>.image-frame,
+.fa-splash-mascot.fa-splash-mascot img{
+    transform-origin:50% 82%!important;
+    animation:fa-splash-wave 3.2s ease-in-out infinite!important;
+    filter:drop-shadow(0 6px 16px rgba(169,138,224,.28))!important;
+}
+.fa-splash-mascot img,
+.fa-login-mascot img,
+.fa-account-mascot img{
+    display:block!important;width:100%!important;height:100%!important;
+    object-fit:contain!important;border:0!important;box-shadow:none!important;
+}
+.fa-splash-title{
+    color:#4C3B7A;font-family:var(--font-ui);font-size:28px;font-weight:700;
+    line-height:1.35;letter-spacing:.08em;text-align:center;
+}
+.fa-splash-subtitle{
+    margin-top:8px;color:#8B7FAB;font-family:var(--font-ui);font-size:14px;
+    line-height:1.6;letter-spacing:.12em;text-align:center;
+}
+.fa-splash-click-hint{
+    margin-top:26px;color:#B9AECB;font-size:12px;line-height:1.5;
+    letter-spacing:.22em;text-indent:.22em;text-align:center;
+}
+.fa-auth-screen.fa-auth-screen button.fa-splash-hitarea{
+    position:absolute!important;inset:0!important;z-index:5!important;
+    width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;
+    margin:0!important;padding:0!important;border:0!important;border-radius:0!important;
+    background:transparent!important;color:transparent!important;font-size:0!important;
+    box-shadow:none!important;cursor:pointer!important;
+}
+.fa-splash-content.fa-splash-content{pointer-events:none!important}
+
+.fa-login-card.fa-login-card{
+    position:relative;z-index:1;
+    display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;
+    width:min(100%,430px)!important;min-width:0!important;max-width:430px!important;
+    gap:12px!important;margin:auto!important;padding:28px 32px 30px!important;
+    box-sizing:border-box!important;
+    border:1px solid rgba(255,255,255,.96)!important;border-radius:28px!important;
+    background:linear-gradient(155deg,rgba(255,255,255,.91),rgba(249,244,255,.80))!important;
+    box-shadow:0 24px 70px rgba(123,98,201,.17)!important;
+    backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+    animation:fa-auth-enter .45s var(--fa-ease) both;
+}
+.fa-login-mascot.fa-login-mascot{
+    width:116px!important;min-width:0!important;max-width:116px!important;
+    height:116px!important;min-height:0!important;
+    margin:-4px auto 0!important;padding:0!important;
+    border:0!important;border-radius:26px!important;background:transparent!important;
+    box-shadow:none!important;overflow:hidden!important;
+}
+.fa-login-title{
+    margin-top:2px;color:#4C3B7A;font-family:var(--font-ui);
+    font-size:25px;font-weight:700;line-height:1.35;text-align:center;
+}
+.fa-login-subtitle{
+    margin:5px 0 12px;color:#8B7FAB;font-family:var(--font-ui);
+    font-size:13px;line-height:1.6;text-align:center;
+}
+.fa-login-input.fa-login-input{
+    width:100%!important;min-width:0!important;margin:0!important;padding:0!important;
+    background:transparent!important;border:0!important;box-shadow:none!important;
+}
+.fa-login-card .fa-login-input label,
+.fa-login-card .fa-login-input .label-wrap{
+    padding:0 0 5px!important;margin:0!important;background:transparent!important;border:0!important;
+}
+.fa-login-card .fa-login-input label span,
+.fa-login-card .fa-login-input .label-wrap>span{
+    padding:0!important;margin:0!important;background:transparent!important;
+    color:#7E7796!important;font-size:12px!important;font-weight:500!important;
+}
+.fa-login-card .fa-login-input input{
+    width:100%!important;height:44px!important;min-height:44px!important;
+    padding:0 14px!important;box-sizing:border-box!important;
+    border:1px solid #E1D7F4!important;border-radius:13px!important;
+    outline:none!important;background:rgba(255,255,255,.91)!important;
+    color:#4C3B7A!important;font-family:var(--font-ui)!important;
+    font-size:14px!important;box-shadow:none!important;
+}
+.fa-login-card .fa-login-input input:focus{
+    border-color:#BDA7EA!important;box-shadow:0 0 0 4px rgba(199,180,242,.18)!important;
+}
+.fa-login-card .fa-login-input input::placeholder{color:#B0A5C6!important}
+.fa-login-code-row.fa-login-code-row{
+    display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    align-items:end!important;gap:10px!important;
+    width:100%!important;min-width:0!important;margin:0!important;padding:0!important;
+}
+.fa-login-code-row>.form,
+.fa-login-code-row>.fa-login-input,
+.fa-login-code-row>button{
+    width:100%!important;min-width:0!important;max-width:100%!important;
+    box-sizing:border-box!important;
+}
+.fa-login-code-row>button{
+    height:44px!important;min-height:44px!important;margin:0!important;
+}
+.fa-login-card button.fa-login-submit,
+.fa-login-card button.fa-login-demo,
+.fa-login-code-row>button{
+    border-radius:13px!important;font-family:var(--font-ui)!important;
+    font-size:13px!important;font-weight:600!important;
+}
+.fa-login-card button.fa-login-submit{
+    width:100%!important;height:46px!important;min-height:46px!important;margin:8px 0 0!important;
+    border:0!important;background:linear-gradient(135deg,#E86FA5,#A98AE0)!important;
+    color:#fff!important;box-shadow:0 8px 20px rgba(190,130,210,.25)!important;
+}
+.fa-login-card button.fa-login-demo{
+    width:100%!important;height:42px!important;min-height:42px!important;margin:0!important;
+    border:1px solid #E1D7F4!important;background:rgba(255,255,255,.72)!important;
+    color:#7B62C9!important;box-shadow:none!important;
+}
+.fa-login-notice.fa-login-notice{min-height:0!important;margin:0!important;padding:0!important}
+.fa-login-notice:empty{display:none!important}
+.fa-login-notice .fa-tip{margin:2px 0 0!important;font-size:12px!important}
+.fa-login-code{
+    display:flex;flex-direction:column;align-items:center;gap:3px;
+    margin-top:2px;padding:11px 14px;border:1px dashed #D9C8F1;border-radius:13px;
+    background:rgba(246,241,255,.76);color:#8B7FAB;font-size:11.5px;text-align:center;
+}
+.fa-login-code b{
+    color:#7B62C9;font-family:var(--font-ui);font-size:25px;font-weight:700;
+    line-height:1.3;letter-spacing:.24em;text-indent:.24em;font-variant-numeric:tabular-nums;
+}
+.fa-login-code small{color:#9A8FAF;font-size:11px}
+
+#sidebar-account{
+    --nav-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21a8 8 0 0 1 16 0'/%3E%3C/svg%3E");
+}
+
+.ledger-account.ledger-account{position:relative}
+.ledger-main .fa-main-tabs .tabitem.ledger-account>.column{
+    background:linear-gradient(150deg,rgba(255,255,255,.94),rgba(250,244,255,.82))!important;
+}
+.fa-account-page.fa-account-page{
+    position:relative;display:block!important;width:100%!important;min-width:0!important;
+    min-height:100%!important;padding:4px 2px 12px!important;box-sizing:border-box!important;
+    background:transparent!important;border:0!important;box-shadow:none!important;overflow:visible!important;
+}
+.fa-account-inner{
+    width:100%;max-width:960px;min-width:0;margin:0 auto;
+    font-family:var(--font-ui);color:#4C3B7A;
+}
+.fa-account-greeting{
+    display:flex;align-items:flex-end;justify-content:space-between;gap:18px;
+    min-width:0;padding:6px 190px 20px 4px;
+}
+.fa-account-greeting b{font-size:21px;font-weight:650;line-height:1.45;color:#4C3B7A}
+.fa-account-greeting span{flex:0 0 auto;color:#9A8FAF;font-size:12px;white-space:nowrap}
+.fa-account-hero{
+    position:relative;display:flex;flex-direction:column;justify-content:center;
+    min-height:196px;padding:30px 200px 30px 38px;box-sizing:border-box;
+    overflow:hidden;border:1px solid rgba(255,255,255,.92);border-radius:26px;
+    background:
+        radial-gradient(circle at 86% 18%,rgba(255,255,255,.56),transparent 32%),
+        linear-gradient(125deg,rgba(253,232,242,.94),rgba(231,220,250,.90) 58%,rgba(229,233,255,.90));
+    box-shadow:0 16px 40px rgba(169,138,224,.16);
+}
+.fa-account-hero::after{
+    content:"";position:absolute;width:190px;height:190px;right:-52px;bottom:-92px;
+    border:1px solid rgba(255,255,255,.6);border-radius:50%;pointer-events:none;
+}
+.fa-account-hero-label{color:#7B62C9;font-size:13px;font-weight:600;letter-spacing:.08em}
+.fa-account-hero-amount{
+    margin:8px 0 7px;color:#4C3B7A;font-family:var(--font-ui);
+    font-size:clamp(42px,5vw,64px);font-weight:700;line-height:1.15;
+    letter-spacing:-.035em;font-variant-numeric:tabular-nums;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.fa-account-hero-sub{color:#8B7FAB;font-size:12.5px;line-height:1.6}
+.fa-account-mascot.fa-account-mascot{
+    position:absolute!important;z-index:2;
+    top:130px!important;right:max(34px,calc((100% - 960px)/2 + 34px))!important;
+    width:154px!important;min-width:0!important;max-width:154px!important;
+    height:154px!important;min-height:0!important;margin:0!important;padding:0!important;
+    border:0!important;border-radius:32px!important;background:transparent!important;
+    box-shadow:none!important;overflow:visible!important;pointer-events:none!important;
+}
+.fa-account-metrics{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:16px 0;
+}
+.fa-account-metrics>div{
+    display:flex;flex-direction:column;gap:6px;min-width:0;
+    padding:16px 18px;border:1px solid rgba(255,255,255,.95);border-radius:18px;
+    background:rgba(255,255,255,.76);box-shadow:0 7px 20px rgba(140,115,200,.08);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+}
+.fa-account-metrics span{color:#9589B5;font-size:11.5px}
+.fa-account-metrics b{
+    color:#5E4C8F;font-family:var(--font-ui);font-size:20px;font-weight:650;
+    line-height:1.35;font-variant-numeric:tabular-nums;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.fa-account-metrics>div:first-child b{color:#7B62C9}
+.fa-account-metrics>div:nth-child(2) b{color:#E86FA5}
+.fa-account-list-card{
+    overflow:hidden;border:1px solid rgba(255,255,255,.96);border-radius:22px;
+    background:rgba(255,255,255,.84);box-shadow:0 10px 28px rgba(140,115,200,.09);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+}
+.fa-account-list-card .fa-section-head{
+    justify-content:space-between;padding:16px 20px 12px;margin:0;border-bottom:1px solid #F0EAF8;
+}
+.fa-account-list-card .fa-section-title{font-size:15px!important}
+.fa-account-list-sub{margin-left:auto;color:#A89DC4;font-size:11px;white-space:nowrap}
+.fa-account-records{list-style:none;margin:0;padding:4px 20px 8px}
+.fa-account-record{
+    display:flex;align-items:center;gap:12px;min-width:0;padding:13px 0;
+    border-bottom:1px dashed #EDE6F8;
+}
+.fa-account-record:last-child{border-bottom:0}
+.fa-account-record-dot{
+    width:10px;height:10px;flex:0 0 10px;border-radius:50%;
+    background:var(--fa-cat-other);box-shadow:0 0 0 5px rgba(199,180,242,.12);
+}
+.fa-account-record-dot.is-food{background:var(--fa-cat-food)}
+.fa-account-record-dot.is-transport{background:var(--fa-cat-transport)}
+.fa-account-record-dot.is-shopping{background:var(--fa-cat-shopping)}
+.fa-account-record-dot.is-housing{background:var(--fa-cat-housing)}
+.fa-account-record-dot.is-entertainment{background:var(--fa-cat-entertainment)}
+.fa-account-record-dot.is-medical{background:var(--fa-cat-medical)}
+.fa-account-record-dot.is-education{background:var(--fa-cat-education)}
+.fa-account-record-main{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}
+.fa-account-record-main b{
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    color:#524A70;font-size:13px;font-weight:600;
+}
+.fa-account-record-main i{color:#A89DC4;font-size:11px;font-style:normal}
+.fa-account-record strong{
+    flex:0 0 auto;color:#E86FA5;font-family:var(--font-ui);font-size:14px;
+    font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.fa-account-empty{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+    min-height:126px;padding:22px;text-align:center;color:#A89DC4;font-size:12px;
+}
+.fa-account-empty b{color:#7B62C9;font-size:13px;font-weight:600}
+.fa-account-inner>.fa-dash-notice{justify-content:center;margin-top:12px;font-size:11.5px}
+
+@keyframes fa-auth-enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes fa-splash-dot{0%,70%,100%{opacity:.4;transform:translateY(0)}35%{opacity:1;transform:translateY(-5px)}}
+@keyframes fa-splash-wave{
+    0%,100%{transform:rotate(0deg) translateY(0)}
+    15%{transform:rotate(-6deg) translateY(-3px)}
+    30%{transform:rotate(5deg) translateY(-1px)}
+    45%{transform:rotate(-3deg) translateY(-4px)}
+    60%{transform:rotate(4deg) translateY(0)}
+    75%{transform:rotate(-2deg) translateY(-2px)}
+}
+/* 环图扇区 stroke 初始与揭示后 */
+#chart-pie .js-plotly-plot .slice path{stroke:#fff!important;stroke-width:2.2!important;fill-rule:evenodd;stroke-dasharray:var(--fa-slice-len,1) 9999;stroke-dashoffset:var(--fa-slice-len,1);transition:stroke-dashoffset .7s cubic-bezier(.2,.7,.2,1),stroke-width .3s ease}
+#chart-pie .js-plotly-plot .slice.fa-slice-revealed path{stroke-width:1.4!important;stroke-dashoffset:0;opacity:.96}
+#chart-pie .js-plotly-plot .slice text{opacity:.92!important}
+
+@media (max-width:900px){
+    .fa-account-inner{max-width:680px}
+    .fa-account-greeting{padding-right:132px}
+    .fa-account-greeting b{font-size:18px}
+    .fa-account-greeting span{display:none}
+    .fa-account-hero{min-height:174px;padding:25px 140px 25px 26px}
+    .fa-account-mascot.fa-account-mascot{
+        top:122px!important;right:max(20px,calc((100% - 680px)/2 + 20px))!important;
+        width:116px!important;max-width:116px!important;height:116px!important;
+    }
+    .fa-account-hero-amount{font-size:clamp(36px,6vw,52px)}
+}
+@media (max-width:640px){
+    .fa-auth-screen.fa-auth-screen{padding:14px!important}
+    .fa-login-card.fa-login-card{padding:22px 20px 24px!important;border-radius:24px!important}
+    .fa-splash-mascot.fa-splash-mascot{width:min(66vw,250px)!important}
+    .fa-splash-title{font-size:25px}
+    .fa-account-greeting{padding:4px 8px 14px 2px}
+    .fa-account-greeting b{font-size:16px}
+    .fa-account-hero{min-height:154px;padding:22px 104px 22px 20px;border-radius:22px}
+    .fa-account-hero-label{font-size:12px}
+    .fa-account-hero-amount{font-size:clamp(30px,9vw,44px)}
+    .fa-account-hero-sub{font-size:10.5px}
+    .fa-account-mascot.fa-account-mascot{
+        top:118px!important;right:14px!important;width:84px!important;max-width:84px!important;height:84px!important;
+    }
+    .fa-account-metrics{gap:8px;margin:12px 0}
+    .fa-account-metrics>div{padding:12px 10px;border-radius:15px}
+    .fa-account-metrics span{font-size:10.5px}
+    .fa-account-metrics b{font-size:15px}
+    .fa-account-list-card .fa-section-head{padding:13px 14px 10px}
+    .fa-account-records{padding:3px 14px 7px}
+}
+@media (max-width:420px){
+    .fa-login-code-row.fa-login-code-row{gap:8px!important}
+    .fa-login-code-row>button{font-size:12px!important}
+    .fa-account-greeting{padding-right:6px}
+    .fa-account-hero{padding-right:86px}
+    .fa-account-mascot.fa-account-mascot{top:112px!important;right:12px!important;width:72px!important;max-width:72px!important;height:72px!important}
+    .fa-account-metrics{grid-template-columns:1fr}
+    .fa-account-metrics>div{flex-direction:row;align-items:center;justify-content:space-between}
+}
+@media (prefers-reduced-motion:reduce){
+    .fa-splash-content.fa-splash-content,.fa-login-card.fa-login-card{animation:none!important}
+    .fa-splash-loading i,.fa-splash-mascot.fa-splash-mascot{animation:none!important}
+}
+
+/* 类别 IP 图标：视觉放大但保持原有文字起点与容器宽度。 */
+.fa-category-label{
+    display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:100%;
+    vertical-align:middle;overflow-wrap:anywhere;
+}
+.fa-dropdown-icon{
+    display:inline-block;width:20px;height:20px;flex:0 0 20px;
+    margin-right:7px;border-radius:6px;object-fit:cover;
+    background:#fff;box-shadow:0 2px 5px rgba(140,115,200,.10);vertical-align:middle;
+}
+.option-list li{
+    display:flex!important;width:100%!important;box-sizing:border-box!important;
+    align-items:center!important;gap:0!important;overflow:hidden!important;
+}
+.gr-dropdown-options li, .dropdown-menu li, .gr-checkboxgroup label, .gr-radiogroup label{
+    display:inline-flex!important;align-items:center!important;gap:0!important;
+    overflow:hidden!important;
+}
+/* 下拉选项面板：纵向单列 + 限高内部滚动，避免选项横向铺开 */
+.options .option-list{
+    display:flex!important;
+    flex-direction:column!important;
+    flex-wrap:nowrap!important;
+    max-height:268px!important;
+    overflow-y:auto!important;
+    overflow-x:hidden!important;
+    overscroll-behavior:contain;
+    padding:4px!important;
+    margin:0!important;
+}
+.options .option-list li{flex:0 0 auto!important;min-height:32px!important}
+.options{
+    max-height:320px!important;
+    overflow-y:auto!important;
+    overscroll-behavior:contain;
+}
+.option-list li .fa-dropdown-icon, .gr-dropdown-options li .fa-dropdown-icon, .dropdown-menu li .fa-dropdown-icon{
+    flex:0 0 20px!important;width:20px!important;height:20px!important;margin-right:7px!important;
+}
+.fa-inline-category-icon,
+.fa-chat-category-icon{
+    display:inline-block;flex:0 0 20px;width:20px;height:20px;
+    border-radius:6px;object-fit:cover;vertical-align:middle;
+    background:#fff;box-shadow:0 2px 6px rgba(140,115,200,.10);
+}
+.fa-cat-chip .fa-cat-dot.fa-cat-icon{
+    flex:0 0 18px;width:18px;height:18px;margin:0 -5px;
+    border-radius:6px;object-fit:cover;background:#fff;box-shadow:none;
+}
+.fa-account-record-dot.fa-account-record-icon{
+    flex:0 0 26px;width:26px;height:26px;margin:0 -8px;
+    border-radius:9px;object-fit:cover;background:#fff;box-shadow:none;
+}
+.fa-budget-top>span,
+.fa-field-row .fa-field-label{min-width:0;overflow-wrap:anywhere}
+.fa-budget-top .fa-category-label{margin-right:4px}
+.fa-badge .fa-category-label{font:inherit;color:inherit}
+.fa-badge .fa-inline-category-icon{width:16px;height:16px;flex-basis:16px;border-radius:5px}
+.fa-table td:has(.fa-cat-chip),
+.fa-table td:has(.fa-category-label){vertical-align:middle;overflow-wrap:anywhere}
+.fa-table .fa-cat-chip{max-width:100%}
+
+/* AI 助手头像与气泡：头像占独立列，内容区允许任意长文本换行。 */
+.fa-chat .message-row{
+    max-width:100%!important;min-width:0!important;box-sizing:border-box!important;
+}
+.fa-chat .avatar-container{
+    flex:0 0 32px!important;width:32px!important;height:32px!important;
+    min-width:32px!important;margin:0!important;overflow:hidden!important;border-radius:50%!important;
+    background:#fff!important;box-shadow:0 4px 12px rgba(169,138,224,.16)!important;
+}
+.fa-chat .avatar-container img{
+    display:block!important;width:100%!important;height:100%!important;object-fit:cover!important;
+}
+.fa-chat .message{
+    min-width:0!important;max-width:75%!important;box-sizing:border-box!important;
+    overflow:hidden!important;overflow-wrap:anywhere!important;word-break:break-word!important;
+}
+.fa-chat .message .prose{
+    min-width:0!important;max-width:100%!important;
+    overflow-wrap:anywhere!important;word-break:break-word!important;
+}
+.fa-chat .message :is(p,li,span,strong,em,sub,td,th){
+    overflow-wrap:anywhere;word-break:break-word;
+}
+.fa-chat .message pre{
+    max-width:100%!important;overflow-x:auto!important;
+    white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:break-word!important;
+}
+.fa-chat .message table{
+    display:block!important;width:100%!important;max-width:100%!important;
+    overflow-x:auto!important;border-collapse:collapse!important;
+}
+.fa-chat .message img:not(.fa-inline-category-icon):not(.fa-chat-category-icon){
+    max-width:100%!important;height:auto!important;
+}
+.fa-chat .fa-category-label{display:inline-flex;max-width:100%}
+.fa-chat .fa-inline-category-icon,
+.fa-chat .fa-chat-category-icon{width:18px;height:18px;flex-basis:18px;border-radius:6px}
+.fa-chat .fa-chat-category-icon{margin-right:5px}
+@media (max-width:640px){
+    .fa-chat .avatar-container{
+        flex-basis:28px!important;width:28px!important;height:28px!important;min-width:28px!important;
+    }
+    .fa-chat .message{max-width:78%!important}
+}
+
+/* ==================================================================
+   2026-12 细节打磨：日期框留白 / 聊天气泡更轻巧 / 移动端兜底
+   ================================================================== */
+
+/* --- 1. 日期选择框：左右留白，日期文字不再贴框壁 --- */
+.fa-date-picker > .fa-date-trigger{
+    padding:0 14px!important;
+}
+.fa-date-picker > .fa-date-trigger .fa-date-value{
+    padding:0 2px!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+}
+.fa-records-filter .fa-date-picker > .fa-date-trigger{
+    padding:0 12px!important;
+}
+
+/* --- 2. 聊天气泡：头像贴底对齐，气泡收窄更透气 --- */
+.fa-chat .message-row{
+    align-items:flex-end!important;
+}
+.fa-chat .message-row .avatar-container{
+    align-self:flex-end!important;
+    margin-bottom:3px!important;
+}
+.fa-chat .message-buttons-left{
+    align-self:flex-end!important;
+}
+.fa-chat .message{
+    width:auto!important;
+    max-width:66%!important;
+    min-width:0!important;
+    padding:10px 13px!important;
+    font-size:13px!important;
+    line-height:1.68!important;
+}
+/* 内层白卡才是可见气泡：用结构选择器压过外层壳的 width:100% */
+.ledger-center .fa-chat .message-row > div > .message > .message{
+    width:auto!important;
+    max-width:68%!important;
+    min-width:0!important;
+    padding:10px 14px!important;
+    font-size:13.5px!important;
+    line-height:1.7!important;
+}
+.fa-chat .message .md.chatbot p{
+    margin:0 0 6px!important;
+}
+.fa-chat .message .md.chatbot p:last-child{
+    margin-bottom:0!important;
+}
+
+/* --- 3. 响应式兜底：不支持 dvh 的旧内核用 vh --- */
+@supports not (height:100dvh){
+    .fa-chat .message-row,
+    .fa-chat{
+        height:clamp(340px,calc(100vh - 440px),880px)!important;
+    }
+}
+
+/* --- 4. 平板 / 手机：气泡与筛选栏自适应 --- */
+@media (max-width:900px){
+    .ledger-center .fa-chat .message-row > div > .message > .message{
+        max-width:76%!important;
+    }
+    .fa-records-filter{
+        grid-template-columns:repeat(4,minmax(0,1fr))!important;
+        gap:10px 8px!important;
+        width:100%!important;
+    }
+    .fa-records-filter > .form{
+        grid-column:1 / -1!important;
+        grid-template-columns:repeat(4,minmax(0,1fr))!important;
+        width:100%!important;
+        min-width:0!important;
+        max-width:none!important;
+        gap:8px!important;
+    }
+    .fa-records-filter > button{
+        width:100%!important;
+        min-width:0!important;
+    }
+}
+@media (max-width:640px){
+    .ledger-center .fa-chat .message-row > div > .message > .message{
+        max-width:84%!important;
+        padding:9px 12px!important;
+        font-size:13px!important;
+        line-height:1.64!important;
+    }
+    .fa-chat .avatar-container{
+        flex-basis:26px!important;
+        width:26px!important;
+        height:26px!important;
+        min-width:26px!important;
+    }
+    .options .option-list{
+        max-height:52vh!important;
+    }
+    .options{
+        max-height:60vh!important;
+    }
+    .fa-records-filter{
+        grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    }
+    .fa-records-filter > .form{
+        grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    }
+    .fa-records-filter > button{
+        grid-column:span 1;
+    }
+}
+@media (max-width:420px){
+    .ledger-center .fa-chat .message-row > div > .message > .message{
+        max-width:90%!important;
+        padding:8px 11px!important;
+    }
+    .fa-records-filter{
+        grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    }
+    .fa-records-filter > .form{
+        grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    }
+}
+
+/* --- 6. 图表 / 确认卡在窄屏的兜底：不裁切、不压扁 --- */
+@media (max-width:900px){
+    .fa-confirm-col{
+        padding:12px 10px!important;
+        border-left:0!important;
+        border-top:1px solid var(--fa-border)!important;
+    }
+    .fa-confirm-col .fa-field input,
+    .fa-confirm-col .fa-field select,
+    .fa-confirm-col .fa-date-trigger{
+        height:36px!important;
+        min-height:36px!important;
+        font-size:13px!important;
+    }
+}
+@media (max-width:640px){
+    .fa-chart{min-height:252px!important;padding:2px!important}
+    .fa-chart .js-plotly-plot,
+    .fa-chart .plot-container,
+    .fa-chart .svg-container{height:244px!important}
+    .fa-date-pop,
+    .fa-confirm-col .fa-date-pop{
+        width:min(272px,calc(100vw - 32px))!important;
+        min-width:0!important;
+        max-width:calc(100vw - 32px)!important;
+    }
 }
