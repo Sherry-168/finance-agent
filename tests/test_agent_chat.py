@@ -40,6 +40,29 @@ def test_intent_query(seeded):
     assert body["table"]
 
 
+@pytest.mark.parametrize("message,amount", [("昨天打车花了 32 块", 32), ("今天支出 50 元", 50)])
+def test_spending_statement_creates_draft(api, message, amount):
+    body = _chat(api, message)
+    assert body["intent"] == "record"
+    assert body["draft"]["fields"]["amount"] == amount
+
+
+def test_budget_month_is_separate_from_amount(api, conn):
+    body = _chat(api, "给8月设500预算")
+    assert body["slots"]["month"] == f"{TODAY.year}-08"
+    assert dao.get_budget(conn, f"{TODAY.year}-08") == 50000
+    assert _chat(api, "下个月预算 1,200 元")["slots"]["amount"] == 1200
+    assert _chat(api, "给8月设负数预算")["intent"] == "budget"
+    assert _chat(api, "8月预算多少")["intent"] == "query"
+
+
+@pytest.mark.parametrize("message", ["给108月设500预算", "给8月和9月设500预算", "给8月设负500预算"])
+def test_invalid_budget_commands_write_nothing(api, conn, message):
+    body = _chat(api, message)
+    assert body["intent"] == "budget" and "slots" not in body
+    assert conn.execute("SELECT COUNT(*) FROM budgets").fetchone()[0] == 0
+
+
 def test_query_without_keyword_still_routed(seeded):
     """「帮我看看最近消费」不含"多少/花了"也要走查账，而不是出一张记账草稿卡。"""
     body = _chat(seeded, "帮我看看最近消费情况")
@@ -104,7 +127,7 @@ def test_auto_commit(seeded, conn):
     assert body["intent"] == "record"
     assert body["record_id"]
     assert body["confirmed"] == 1
-    assert dao.count_records(conn) >= 3
+    assert dao.count_records(conn) == 3
 
 
 def test_intents_catalog(api):

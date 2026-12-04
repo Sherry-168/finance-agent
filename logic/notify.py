@@ -25,12 +25,13 @@ def build_budget_notifications(alerts: list[dict]) -> list[dict]:
         used = cents_to_yuan(a["spent_cents"])
         limit = cents_to_yuan(a["limit_cents"])
         if status == "over":
+            excess = cents_to_yuan(a["spent_cents"] - a["limit_cents"])
             item = {
                 "type": "budget_over",
                 "category": category,
                 "level": "danger",
                 "title": f"{name}已超支",
-                "message": f"{name}已支出 ¥{used}，超出预算 ¥{limit}，请注意控制。",
+                "message": f"{name}已支出 ¥{used}，超出预算 ¥{excess}，请注意控制。",
             }
         else:
             ratio = int(a["used_ratio"] * 100)

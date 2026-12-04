@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, field_validator
 from app.core.config import DEFAULT_USER_ID
 from app.core.db import get_db
 from app.core.response import ApiError, NOT_FOUND, PARAM_ERROR, ok
-from app.services.draft import build_draft, commit_draft
+from app.services.draft import build_draft, commit_draft, refresh_notifications
 from db import dao
 from logic.classify import normalize_category
 from logic.money import cents_to_yuan, yuan_to_cents
@@ -46,6 +46,7 @@ class RecordCreateRequest(BaseModel):
     merchant: str | None = None
     note: str | None = None
     draft_id: str | None = Field(None, min_length=1, description="确认键，同一张草稿重试时原样传回")
+    session_id: str | None = Field(None, description="多轮会话 id；确认成功后清掉该会话的待补全草稿")
     source: Literal["text", "ocr", "voice", "manual", "demo"] = Field(
         "text", description="录入来源，落库时写入 records.source"
     )
@@ -139,6 +140,7 @@ def create_record(payload: RecordCreateRequest, conn: Any = Depends(get_db)) -> 
             },
             raw_text=payload.raw_text,
             draft_id=payload.draft_id,
+            session_id=payload.session_id,
             source=payload.source,
             user_id=DEFAULT_USER_ID,
         )
@@ -194,8 +196,6 @@ def list_records(
         size=size,
         user_id=DEFAULT_USER_ID,
     )
-    # 同一天的多条记录按 id 兜底排序，保证翻页稳定
-    rows.sort(key=lambda row: (row["occurred_at"], row["id"]), reverse=True)
 
     return ok(
         {
@@ -216,7 +216,8 @@ def update_record(
     record_id: int, payload: RecordUpdateRequest, conn: Any = Depends(get_db)
 ) -> dict[str, Any]:
     """按需更新字段；金额由「元」换算为「分」后写入。"""
-    if dao.get_record(conn, record_id, user_id=DEFAULT_USER_ID) is None:
+    before = dao.get_record(conn, record_id, user_id=DEFAULT_USER_ID)
+    if before is None:
         raise ApiError(NOT_FOUND, f"记录 {record_id} 不存在")
 
     updates: dict[str, Any] = {}
@@ -234,14 +235,21 @@ def update_record(
     if not updates:
         raise ApiError(PARAM_ERROR, "没有需要更新的字段")
 
-    dao.update_record(conn, record_id, updates)
+    dao.update_record(conn, record_id, updates, user_id=DEFAULT_USER_ID)
+    # 改金额 / 改月份后立刻重扫相关月份，旧超支提醒不能等下一次轮询才消失。
+    refresh_notifications(conn, before["occurred_at"], user_id=DEFAULT_USER_ID)
+    if payload.occurred_at and payload.occurred_at[:7] != before["occurred_at"][:7]:
+        refresh_notifications(conn, payload.occurred_at, user_id=DEFAULT_USER_ID)
     return ok(_to_item(dao.get_record(conn, record_id, user_id=DEFAULT_USER_ID)))
 
 
 @router.delete("/{record_id}", summary="删除记录")
 def delete_record(record_id: int, conn: Any = Depends(get_db)) -> dict[str, Any]:
     """物理删除一条记录；不存在返回 1002，便于前端提示。"""
-    if dao.get_record(conn, record_id, user_id=DEFAULT_USER_ID) is None:
+    record = dao.get_record(conn, record_id, user_id=DEFAULT_USER_ID)
+    if record is None:
         raise ApiError(NOT_FOUND, f"记录 {record_id} 不存在")
-    dao.delete_record(conn, record_id)
+    dao.delete_record(conn, record_id, user_id=DEFAULT_USER_ID)
+    # 删除后该月预算可能不再超支，立即重扫并清掉已经失效的未读提醒。
+    refresh_notifications(conn, record["occurred_at"], user_id=DEFAULT_USER_ID)
     return ok({"deleted": True})

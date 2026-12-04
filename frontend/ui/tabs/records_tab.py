@@ -366,7 +366,7 @@ def build_records_tab() -> dict:
         value=[],
         interactive=False,
         wrap=True,
-        row_count=(0, "dynamic"),
+        row_count=0,
         elem_classes=["fa-table"],
     )
 

@@ -37,7 +37,6 @@ os.environ.setdefault("DEFAULT_USER_ID", "demo_user")
 os.environ["LLM_PROVIDER"] = "openai"
 os.environ["LLM_API_KEY"] = ""
 os.environ["DIFY_API_KEY"] = ""
-os.environ["ASR_API_KEY"] = ""
 os.environ["VISION_API_KEY"] = ""
 os.environ["ASR_BASE_URL"] = ""
 os.environ["ASR_PROTOCOL"] = "chat"

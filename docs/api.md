@@ -1,7 +1,7 @@
-# 前后端接口契约 (v1.2)
+# 前后端接口契约 (v1.3)
 
 > 维护：史雅萱（后端）、林丹苗（前端）
-> 冻结日期：2026-11-16（v1.2 增量：2026-11-25）
+> 冻结日期：2026-11-16（v1.2 增量：2026-11-25；v1.3 兼容增量：2026-12-04）
 > 变更原则：本文件为**唯一契约来源**，任何字段变更必须先改本文件并在群内公告，再改代码。
 > 实现状态标记：`【已实现】` / `【待修正】`（代码与本文不一致）/ `【待实现】`
 
@@ -12,6 +12,7 @@
 | v1.0 | 2026-11-15 | 初版：parse / records(POST) / query / health |
 | v1.1 | 2026-11-16 | `/records/parse` 改为草稿包装结构（`draft_id`/`fields`/`confidence`/`missing_fields`/`clarify_question`），入参增加 `session_id`；`/query` 增加 `table`、`slots`；补全明细 CRUD、统计、预算、类别、演示数据接口定义 |
 | v1.2 | 2026-11-25 | 第二周增量：新增 `POST /voice`（语音录入，§12）与 `GET /alerts`（主动提醒横幅，§11）；`POST /records/ocr` 由占位升级为多笔 `drafts[]` 实现；错误码新增 `2003`；`POST /records` 响应新增 `unread_alerts`；`/alerts` 支持已读关闭 |
+| v1.3 | 2026-12-04 | 向后兼容增量：`GET /alerts` 新增可选参数 `filter_month`（只过滤返回项，`month` 仍只控制扫描）；`POST /records` 新增可选 `session_id`（确认成功后清理该会话的多轮上下文）；`/query` 的 `slots` 新增 `time_inferred`（时间词未识别、兜底本月时为 `true`） |
 
 ## 1. 基础规范
 
@@ -117,6 +118,7 @@
 
 - `amount` / `category` / `occurred_at` / `raw_text` **必填**；`merchant` / `note` 可空。
 - 可选透传 `draft_id`、`source`（`text`/`ocr`/`voice`/`manual`/`demo`），`source` 会写入 `records.source`。
+- 可选透传 `session_id`（v1.3）：确认成功后清掉该会话里未完成的多轮草稿，避免下一句被并进这笔旧账。
 - 每张草稿使用独立的 `draft_id`。同一用户重试确认时沿用该 ID 和相同内容，返回首次写入的流水 ID。改动已确认的草稿内容或重试已删除的流水会返回业务码 1001；修正已入账流水请走修改接口。不传草稿 ID 时，每次提交均新建流水。
 - `unread_alerts`（v1.2 新增）：入库后后端自动扫过预算 / 异常巡检，这里直接回最新未读数，
   前端确认成功后即可点亮顶部横幅，不必等下一次轮询。
@@ -217,6 +219,7 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 
 `slots` 新增字段：`order`（`desc`/`asc`）、`limit`（`int|null`）、`compare_expr` / `compare_start` / `compare_end`（环比基准）。
 环比时 `time_range` 仍是**当前周期**，基准区间单独放在 `compare_start` / `compare_end`。
+`time_inferred`（v1.3）：句子里没有明确时间词、后端兜底成「本月」时为 `true`，前端可据此提示用户补一句时间。
 
 ## 4. 统计 `【已实现】`
 
@@ -432,6 +435,8 @@ id 不存在返回 `1002`；前端删除前需二次确认。
 - `data` 同时提供「分」（`*_cents`）与「元」（`limit`/`used`/`amount`/`avg`）两种视图，
   前端无需换算；`data.month` 标明这条提醒属于哪个月。
 - `refresh=true`（默认）会先补扫一次再返回；`refresh=false` 只读库，适合前端轮询。
+- `month`（v1.0 起）只决定**扫描哪个月**，返回项仍是全部月份的历史未读；只想看某个月时传
+  `filter_month=YYYY-MM`（v1.3 新增，可选），它只过滤返回项，`unread_count` 始终是全局未读数。
 
 **POST** `/alerts/{id}/read` → `{ "id": 1, "is_read": 1, "unread_count": 0 }`，id 不存在返回 `1002`。
 

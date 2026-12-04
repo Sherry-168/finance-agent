@@ -85,24 +85,44 @@ def _scan(conn: Any, month: str) -> None:
         return
 
 
+def _row_month(row: dict[str, Any]) -> str | None:
+    """取提醒所属月份（`data.month`）；老数据没有该字段时返回 None。"""
+    data = row.get("data")
+    return data.get("month") if isinstance(data, dict) else None
+
+
 @router.get("", summary="未读主动提醒（前端横幅数据源）")
 def list_alerts(
     month: str | None = Query(None, description="YYYY-MM，默认当前月；决定扫描哪个月的预算"),
+    filter_month: str | None = Query(
+        None,
+        description="YYYY-MM，只返回该月提醒；省略则返回全部月份（含历史未读）",
+    ),
     unread_only: bool = Query(True, description="是否只返回未读，默认 true"),
     refresh: bool = Query(True, description="拉取前是否重扫一次，默认 true"),
     conn: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """返回提醒列表与未读数，`level` 决定横幅颜色（warning 橙 / danger 红）。"""
+    """返回提醒列表与未读数，`level` 决定横幅颜色（warning 橙 / danger 红）。
+
+    `month` 与 `filter_month` 分工不同：
+    - `month` 只决定本次扫描哪个月，返回内容仍是全部月份（保持老行为）；
+    - `filter_month` 才过滤返回的提醒，前端想只看某个月时传它。
+    `unread_count` 始终是全局未读数，供顶部角标使用。
+    """
     month = _check_month(month)
+    filter_month = _check_month(filter_month) if filter_month else None
     if refresh:
         _scan(conn, month)
 
     rows = dao.list_notifications(conn, unread_only=unread_only, user_id=DEFAULT_USER_ID)
+    if filter_month:
+        rows = [row for row in rows if _row_month(row) == filter_month]
     return ok(
         {
             "items": [_to_item(row) for row in rows],
             "unread_count": dao.count_unread_notifications(conn, user_id=DEFAULT_USER_ID),
             "month": month,
+            "filter_month": filter_month,
         }
     )
 

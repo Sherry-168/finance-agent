@@ -195,6 +195,7 @@ def commit_draft(
     source: str = "text",
     user_id: str | None = None,
     draft_id: str | None = None,
+    session_id: str | None = None,
 ) -> int:
     """把草稿槽位确认入库，返回记录 id。
 
@@ -219,9 +220,12 @@ def commit_draft(
     if draft_id is not None:
         record_id, created = dao.confirm_once(conn, record, user_id or DEFAULT_USER_ID, draft_id)
         if not created:
+            _forget(conn, session_id)
             return record_id
     else:
         record_id = dao.add_record(conn, record, user_id=user_id or DEFAULT_USER_ID, confirmed=1)
+    # 确认成功后清掉多轮上下文：否则同一 session 的下一次输入可能被并进这笔旧草稿。
+    _forget(conn, session_id)
     refresh_notifications(conn, fields["occurred_at"], user_id=user_id)
     return record_id
 

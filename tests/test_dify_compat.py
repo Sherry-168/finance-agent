@@ -68,7 +68,7 @@ def test_check_dify_script_reachable():
     assert callable(module.main)
 
 
-def test_check_dify_without_key_exits_2(capsys):
+def test_check_dify_without_key_exits_2(monkeypatch, capsys):
     """没有 Key 时必须返回 2 并打印指引，而不是抛异常或假装成功。"""
     import importlib.util
     from pathlib import Path
@@ -78,10 +78,6 @@ def test_check_dify_without_key_exits_2(capsys):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
-    exit_code = module.main(["昨天打车 32 块"])
-    # 本仓库测试环境不配 Dify Key；若未来 CI 配了 Key，此断言自动跳过
-    if exit_code == 2:
-        out = capsys.readouterr().out
-        assert "DIFY_API_KEY" in out
-    else:
-        pytest.skip("当前环境已配置 Dify Key，跳过未配置分支")
+    monkeypatch.setattr("app.core.config.DIFY_API_KEY", "")
+    assert module.main(["昨天打车 32 块"]) == 2
+    assert "DIFY_API_KEY" in capsys.readouterr().out

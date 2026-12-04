@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from app.core.config import DEFAULT_USER_ID
 from app.core.db import get_db
 from app.core.response import ApiError, PARAM_ERROR, ok
+from app.services.draft import refresh_notifications
 from db import dao
 from logic.classify import is_valid_category
 from logic.money import cents_to_yuan, yuan_to_cents
@@ -45,7 +46,8 @@ def _check_month(month: str | None) -> str:
 
 def _normalize_budget_category(category: str | None) -> str | None:
     """总额预算统一用 None，类别预算校验必须落在 8 类内。"""
-    if category is None or category.strip() in _TOTAL_LABELS:
+    category = (category or "").strip()
+    if category in _TOTAL_LABELS:
         return None
     if not is_valid_category(category):
         raise ApiError(PARAM_ERROR, f"类别必须是 8 类之一：{category}")
@@ -69,6 +71,8 @@ def save_budget(payload: BudgetRequest, conn: Any = Depends(get_db)) -> dict[str
         category=category,
         user_id=DEFAULT_USER_ID,
     )
+    # 设预算本身也可能让已有支出越线，立即扫描一次，避免横幅要等下一次轮询。
+    refresh_notifications(conn, f"{month}-01", user_id=DEFAULT_USER_ID)
     row = dao.get_budget_row(conn, month=month, category=category, user_id=DEFAULT_USER_ID)
     return ok(
         {
