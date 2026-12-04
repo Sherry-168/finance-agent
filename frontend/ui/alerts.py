@@ -9,6 +9,8 @@
 """
 
 import html
+from calendar import monthrange
+from datetime import date
 
 _TOTAL_LABEL = "总预算"
 _LEVEL_TEXT = {"danger": "超支提醒", "warning": "预算预警", "anomaly": "异常提醒"}
@@ -39,6 +41,20 @@ def active_alerts(items: list, dismissed=None) -> list[dict]:
 def unread_count(items: list, dismissed=None) -> int:
     """未读条数：服务端 unread_count 与本地列表取较大值，避免乐观隐藏后徽标提前消失。"""
     return len(active_alerts(items, dismissed))
+
+
+def budget_records_filter(item: dict) -> tuple[str, str, str] | None:
+    """Return the inclusive date range and category for a budget notification."""
+    if item.get("type") not in ("budget_warning", "budget_over"):
+        return None
+    data = item.get("data") or {}
+    try:
+        start = date.fromisoformat(f"{data.get('month')}-01")
+    except ValueError:
+        return None
+    category = item.get("category") or data.get("category") or "全部"
+    end = start.replace(day=monthrange(start.year, start.month)[1])
+    return start.isoformat(), end.isoformat(), category
 
 
 def banner_html(items: list, dismissed=None, notice: str = "") -> str:
@@ -72,8 +88,12 @@ def banner_html(items: list, dismissed=None, notice: str = "") -> str:
         notice_text = (
             f'<span class="fa-banner-notice-text">{html.escape(notice)}</span>' if notice else ""
         )
+        details = (
+            '<button class="fa-mini-btn fa-banner-details" type="button">查看明细</button>'
+            if data_id and budget_records_filter(item) else ""
+        )
         actions = (
-            f'<div class="fa-banner-actions">{notice_text}'
+            f'<div class="fa-banner-actions">{notice_text}{details}'
             '<button class="fa-mini-btn fa-banner-budget" type="button" data-goto="tab-budget">查看预算</button>'
             '<button class="fa-icon-btn fa-banner-close" type="button" aria-label="关闭提醒横幅">×</button>'
             "</div>"

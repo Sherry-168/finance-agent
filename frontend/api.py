@@ -323,6 +323,19 @@ def create_record(payload: dict) -> dict:
     return request("POST", "/records", json_body=payload) or {}
 
 
+def preview_excel(file_path: str) -> dict:
+    with open(file_path, "rb") as stream:
+        data = request(
+            "POST", "/records/import/excel",
+            files={"file": (os.path.basename(file_path), stream)},
+        ) or {}
+    return {
+        "drafts": [normalize_draft(draft) for draft in data.get("drafts") or []],
+        "raw_text": data.get("raw_text") or "Excel 导入",
+        "ocr_engine": "excel",
+    }
+
+
 def agent_chat(message: str, session_id: str, auto_commit: bool = False) -> dict:
     """POST /agent/chat —— 统一对话入口。
 
@@ -497,6 +510,14 @@ def list_categories() -> list[str]:
     return [str(item) for item in items]
 
 
+def list_custom_categories() -> list[str]:
+    return (request("GET", "/categories/custom") or {}).get("items", [])
+
+
+def create_custom_category(name: str) -> dict:
+    return request("POST", "/categories/custom", json_body={"name": name}) or {}
+
+
 def demo_load() -> dict:
     """POST /demo/load —— 一键灌入演示数据。"""
     return request("POST", "/demo/load") or {}
@@ -527,3 +548,7 @@ def auth_verify(phone: str, code: str) -> dict:
 def auth_me(token: str) -> dict:
     """GET /auth/me —— 校验浏览器保存的会话令牌。"""
     return request("GET", "/auth/me", params={"token": token}) or {}
+
+
+def auth_logout(token: str) -> None:
+    request("POST", "/auth/logout", json_body={"token": token})

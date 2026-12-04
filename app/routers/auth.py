@@ -51,6 +51,10 @@ class VerifyRequest(BaseModel):
     code: str
 
 
+class LogoutRequest(BaseModel):
+    token: str
+
+
 def _validated_phone(phone: str) -> str:
     if not PHONE_RE.fullmatch(phone):
         raise ApiError(PARAM_ERROR, "手机号格式不正确")
@@ -131,6 +135,13 @@ def verify_code(payload: VerifyRequest) -> dict[str, Any]:
         "masked_phone": _masked_phone(phone),
         "expires_in": SESSION_TTL_SECONDS,
     })
+
+
+@router.post("/logout", summary="退出当前会话")
+def logout(payload: LogoutRequest) -> dict[str, Any]:
+    with _lock:
+        _sessions.pop(payload.token, None)
+    return ok({})
 
 
 @router.get("/me", summary="恢复当前会话")

@@ -48,6 +48,8 @@ _DAY_WORDS = {"大前天": 3, "前天": 2, "昨天": 1, "昨日": 1, "今天": 0
 _DATE_FULL = re.compile(r"(\d{4})\s*[年/-]\s*(\d{1,2})\s*[月/-]\s*(\d{1,2})")
 _DATE_MONTH_DAY = re.compile(r"(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]?")
 _DATE_SHORT = re.compile(r"(?<!\d)(\d{1,2})\s*[-/]\s*(\d{1,2})(?!\d)")
+_DOTTED_DATE = re.compile(r"(?<![\d.．])([0-9]{1,2})[.．]([0-9]{1,2})(?![\d.．])")
+_DOTTED_DATE_REPLY = re.compile(r"(?:日期\s*(?:是|为)?\s*|是\s*)?([0-9]{1,2})[.．]([0-9]{1,2})\s*[日号]?[。！？]?")
 # 「上周五 / 本周六 / 下周一」：周几按自然周（周一~周日）计算
 _DATE_WEEK = re.compile(r"(上|本|这|下)\s*(?:周|星期|礼拜)\s*([一二三四五六日天1-7])")
 # 「这个月 1 号 / 上个月 15 号 / 下月 3 日」
@@ -195,6 +197,31 @@ def _extract_date(text: str, today: dt.date | None = None) -> str | None:
         except ValueError:
             return None
     return None
+
+
+def _month_day(match: re.Match) -> str:
+    return f"{match[1]}月{match[2]}日"
+
+
+def dotted_date_reply(text: str) -> tuple[bool, str | None]:
+    """A bare dotted number is a date when the conversation is awaiting one."""
+    match = _DOTTED_DATE_REPLY.fullmatch(text.strip())
+    return (True, _extract_date(_month_day(match))) if match else (False, None)
+
+
+def _expand_dotted_date(text: str) -> str:
+    """Rewrite a dotted date when the sentence separately marks the amount."""
+    for match in _DOTTED_DATE.finditer(text):
+        before, after = text[:match.start()], text[match.end():]
+        if before.rstrip().endswith(("¥", "￥")) or _NUM_WITH_UNIT.match(text, match.start()):
+            continue
+        if after.lstrip().startswith(("日", "号")):
+            return before + f"{match[1]}月{match[2]}" + after
+        if _NUM_WITH_UNIT.search(before + " " + after) or (
+            not before.strip() and re.search(r"\d", after)
+        ):
+            return before + _month_day(match) + after
+    return text
 
 
 def _rule_parse(text: str) -> dict[str, Any]:
@@ -356,14 +383,17 @@ def parse_text(text: str) -> dict[str, Any]:
     """把一句话解析成槽位，记录本轮实际使用的解析引擎。"""
     if unsupported_transaction(text):
         return {**dict.fromkeys(FIELDS), "_unsupported": True, "_rejected": True, "_parser_engine": "rules"}
-    result = _llm_parse(text)
+    normalized_text = _expand_dotted_date(text)
+    result = _llm_parse(normalized_text)
     if result is None:
-        result = _rule_parse(text)
+        result = _rule_parse(normalized_text)
         engine = "rules"
     else:
         engine = parser_provider()
     result = {**result, "_parser_engine": engine}
-    if _is_rejected(text):
+    if normalized_text != text:
+        result["occurred_at"] = _extract_date(normalized_text)
+    if _is_rejected(normalized_text):
         result["_rejected"] = True
     return result
 

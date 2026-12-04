@@ -30,7 +30,7 @@ class BudgetRequest(BaseModel):
     """设定预算入参：category 为 None 表示总额预算。"""
 
     month: str = Field(..., description="YYYY-MM")
-    category: str | None = Field(None, description="8 类之一；null/空串表示总额预算")
+    category: str | None = Field(None, description="默认或账本自定义类别；null/空串表示总额预算")
     amount: float = Field(..., ge=0.01, le=90_000_000_000_000, allow_inf_nan=False, description="预算金额（元）")
 
 
@@ -44,13 +44,13 @@ def _check_month(month: str | None) -> str:
     return month
 
 
-def _normalize_budget_category(category: str | None) -> str | None:
-    """总额预算统一用 None，类别预算校验必须落在 8 类内。"""
+def _normalize_budget_category(conn: Any, category: str | None) -> str | None:
+    """总额预算用 None，分类预算使用默认或已保存的账本类别。"""
     category = (category or "").strip()
     if category in _TOTAL_LABELS:
         return None
-    if not is_valid_category(category):
-        raise ApiError(PARAM_ERROR, f"类别必须是 8 类之一：{category}")
+    if not is_valid_category(category) and category not in dao.list_custom_categories(conn, user_id=DEFAULT_USER_ID):
+        raise ApiError(PARAM_ERROR, f"类别不存在：{category}")
     return category
 
 
@@ -62,7 +62,7 @@ def _yuan(cents: int) -> float:
 def save_budget(payload: BudgetRequest, conn: Any = Depends(get_db)) -> dict[str, Any]:
     """同月同维度覆盖写入，返回含 id 的预算对象。"""
     month = _check_month(payload.month)
-    category = _normalize_budget_category(payload.category)
+    category = _normalize_budget_category(conn, payload.category)
 
     dao.set_budget(
         conn,

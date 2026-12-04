@@ -1,0 +1,162 @@
+/* The mobile launcher loads this layout after the shared theme. */
+
+@media (max-width: 900px) {
+    .ledger-shell .ledger-page .fa-toolbar button,
+    .ledger-shell .ledger-page .fa-page-nav button,
+    .ledger-shell .ledger-draft .fa-toolbar button {
+        min-height: 44px !important;
+    }
+
+    .ledger-shell .ledger-records .fa-table {
+        max-width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .ledger-shell .ledger-records .fa-table .table-container {
+        overflow-x: auto !important;
+    }
+}
+
+@media (max-width: 760px) {
+    .gradio-container,
+    .gradio-container > .main {
+        padding: 0 !important;
+    }
+
+    .ledger-shell.ledger-shell {
+        --mobile-navigation-space: calc(62px + env(safe-area-inset-bottom, 0px));
+        flex-direction: column !important;
+        flex-wrap: nowrap !important;
+        gap: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        padding-bottom: var(--mobile-navigation-space) !important;
+    }
+
+    .ledger-shell .ledger-main.ledger-main {
+        flex: 1 1 auto !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        height: auto !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        scroll-padding-bottom: var(--mobile-navigation-space);
+    }
+
+    .ledger-shell .ledger-side.ledger-side {
+        position: fixed !important;
+        inset: auto 0 0 !important;
+        z-index: 120 !important;
+        display: grid !important;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        align-items: stretch !important;
+        gap: 2px !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        height: auto !important;
+        padding: 4px max(4px, env(safe-area-inset-right, 0px))
+            calc(4px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px)) !important;
+        border: 0 !important;
+        border-top: 1px solid #e5dff5 !important;
+        border-radius: 16px 16px 0 0 !important;
+        background: #fcf9ff !important;
+        box-shadow: 0 -4px 18px rgb(123 98 201 / 12%) !important;
+    }
+
+    .ledger-shell .ledger-side > .block {
+        display: none !important;
+    }
+
+    .ledger-shell .ledger-side .fa-sidebar-btn.fa-sidebar-btn {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 3px !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        min-height: 50px !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 3px 1px !important;
+        background: transparent !important;
+        font-size: clamp(9px, 2.65vw, 12px) !important;
+        font-weight: 600 !important;
+        line-height: 1.15 !important;
+        letter-spacing: 0 !important;
+        white-space: nowrap !important;
+    }
+
+    .ledger-shell .ledger-side .fa-sidebar-btn.fa-sidebar-btn::before {
+        width: 19px !important;
+        height: 19px !important;
+        flex: 0 0 19px !important;
+    }
+
+    .ledger-shell .ledger-side .fa-sidebar-btn.fa-sidebar-btn.primary {
+        background: linear-gradient(135deg, #f7d5e7, #ddd2f8) !important;
+        color: #33264f !important;
+    }
+
+    .ledger-shell .ledger-console.ledger-console {
+        --ledger-chat-columns: minmax(0, 1fr);
+    }
+
+    .ledger-shell .fa-view-head {
+        width: 100% !important;
+        min-width: 0 !important;
+        flex-wrap: wrap !important;
+        padding-inline: 10px !important;
+    }
+
+    .ledger-shell .fa-view-title {
+        white-space: nowrap;
+    }
+
+    .ledger-shell .fa-view-head .fa-view-actions-stack {
+        display: flex !important;
+        flex-flow: row wrap !important;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        margin-inline-start: auto;
+    }
+
+    .ledger-shell .fa-view-head .fa-view-actions-stack button {
+        min-height: 42px !important;
+        font-size: 12px !important;
+    }
+
+    .ledger-shell .ledger-stats .fa-stats-toolbar {
+        flex-wrap: wrap !important;
+    }
+
+    .ledger-shell .ledger-stats .fa-stats-toolbar > .form {
+        display: grid !important;
+        grid-template-columns: minmax(120px, 1fr) minmax(70px, 1fr);
+        flex: 1 0 100% !important;
+        width: 100% !important;
+        gap: 8px !important;
+    }
+
+    .ledger-shell .ledger-stats .fa-stats-toolbar :is(#stats-month-input,#stats-days-input) {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+    }
+
+    .ledger-shell .ledger-center .fa-composer-input textarea {
+        font-size: 16px !important;
+    }
+
+    .ledger-shell .ledger-center .fa-composer .fa-icon-btn {
+        min-width: 44px !important;
+        min-height: 44px !important;
+    }
+
+    .ledger-shell .fa-custom-category-tools > .fa-custom-category-form:not(.hide) {
+        min-width: min(100%, 225px) !important;
+    }
+}

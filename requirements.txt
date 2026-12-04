@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 # 后端依赖（Python 3.11+），版本区间对齐本地已验证环境（Python 3.13 + fastapi 0.163）
 fastapi>=0.115,<1.0
+# FastAPI native telemetry still uses the logger signature removed in 1.46.
+opentelemetry-api>=1.44,<1.46
 uvicorn[standard]>=0.30,<1.0
 pydantic>=2.7,<3.0
 python-dotenv>=1.0,<2.0
@@ -8,6 +10,8 @@ python-dotenv>=1.0,<2.0
 # 文件上传（/voice 音频、/records/ocr 图片）：FastAPI 的 File/Form 解析依赖它，
 # 缺了会在启动注册路由时直接报 RuntimeError（"python-multipart" must be installed）
 python-multipart>=0.0.9,<1.0
+openpyxl>=3.1,<4.0
+defusedxml>=0.7,<1.0
 
 # LLM（OpenAI 兼容：DeepSeek / Qwen / GLM 任一）
 openai>=1.30,<2.0

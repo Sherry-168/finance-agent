@@ -38,6 +38,32 @@ def test_three_turn_clarify(api):
     assert third["fields"]["occurred_at"] == (dt.date.today() - dt.timedelta(days=1)).isoformat()
 
 
+def test_agent_accepts_dotted_date_as_a_followup(api):
+    def chat(message):
+        res = api.post("/api/v1/agent/chat", json={"message": message, "session_id": "dotted-date"})
+        return res.json()["data"]["draft"]
+
+    first = chat("午饭 32 元")
+    assert first["missing_fields"] == ["occurred_at"]
+    invalid = chat("2.30")
+    assert invalid["missing_fields"] == ["occurred_at"]
+    assert invalid["fields"]["amount"] == 32
+    complete = chat("11.24")
+    assert complete["missing_fields"] == []
+    assert complete["fields"]["occurred_at"].endswith("-11-24")
+    assert complete["fields"]["amount"] == 32
+
+
+def test_inline_dotted_date_and_decimal_amount_are_distinct(api):
+    with_date = _parse(api, "11.24 买咖啡 18.50 元", session="inline-dotted-date")
+    assert with_date["fields"]["occurred_at"].endswith("-11-24")
+    assert with_date["fields"]["amount"] == 18.5
+
+    decimal = _parse(api, "昨天买咖啡 11.24 元", session="decimal-price")
+    assert decimal["fields"]["amount"] == 11.24
+    assert decimal["fields"]["occurred_at"] == (dt.date.today() - dt.timedelta(days=1)).isoformat()
+
+
 def test_supplement_is_not_rejected(api):
     """「昨天」单独看是"没有记账意图"的，但在待补全的会话里必须被接受。"""
     first = _parse(api, "打车")

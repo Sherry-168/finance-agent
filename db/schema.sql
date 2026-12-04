@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS records (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id     TEXT    NOT NULL DEFAULT 'demo_user',
     amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),  -- 金额，单位「分」
-    category    TEXT    NOT NULL,                            -- 类别名（8 类之一）
+    category    TEXT    NOT NULL,                            -- 默认或账本自定义类别
     merchant    TEXT,                                        -- 商户
     occurred_at TEXT    NOT NULL,                            -- 消费时间（≠ 记账时间）
     source      TEXT    NOT NULL DEFAULT 'text' CHECK (source IN ('text','ocr','voice','manual','demo')),
@@ -37,6 +37,13 @@ CREATE INDEX IF NOT EXISTS idx_records_cat  ON records(user_id, category);
 CREATE TABLE IF NOT EXISTS categories (
     name     TEXT PRIMARY KEY,
     keywords TEXT
+);
+
+-- 账本自定义类别与固定分类词典独立保存。
+CREATE TABLE IF NOT EXISTS custom_categories (
+    user_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    PRIMARY KEY (user_id, name)
 );
 
 -- 预算表（category 为空串 '' 表示总预算；等价于队长的 NULL 语义）
