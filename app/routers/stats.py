@@ -64,7 +64,12 @@ def summary(
     month: str | None = Query(None, description="YYYY-MM，默认当前月"),
     conn: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """月度支出总额 / 笔数 / 日均（日均 = 总额 ÷ 当月已过天数）。"""
+    """月度支出总额 / 笔数 / 日均（日均 = 总额 ÷ 当月已过天数）。
+
+    与 `logic.stats.summary` 的「按活跃天数」口径不同：接口面向用户展示，
+    用自然月已过天数更符合「这个月每天平均花多少」的直觉；纯函数拿不到今天，
+    所以两者各自保留，不要拿其中一个的结果去校验另一个。
+    """
     month = _check_month(month)
     start, end = _month_bounds(month)
 

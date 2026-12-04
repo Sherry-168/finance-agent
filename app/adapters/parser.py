@@ -63,22 +63,45 @@ _WEEKDAY_NUM = {
 
 
 def _cn_to_number(text: str) -> float | None:
-    """中文数字转阿拉伯数字，覆盖「三十二」「一百零五」「两千」等常见口语表述。"""
+    """中文数字转阿拉伯数字，覆盖「三十二」「一百零五」「两千」等常见口语表述。
+
+    口语里「一百五」「两百五」「一千五」「一万二」都是省略了末尾单位的写法，
+    末尾数字应落在上一级单位的十分之一（一百五 = 150，不是 105）；中间出现
+    「零」则表示后续数字就是精确个位（一百零五 = 105）。
+    """
     total, section, number, matched = 0, 0, 0, False
+    last_unit = 0
+    zero_after_unit = False
     for ch in text:
         if ch in _CN_DIGIT:
             number = _CN_DIGIT[ch]
+            if number == 0:
+                zero_after_unit = True
             matched = True
         elif ch in _CN_UNIT:
             unit = _CN_UNIT[ch]
             section += (number or 1) * unit
-            number, matched = 0, True
+            number = 0
+            last_unit = unit
+            zero_after_unit = False
+            matched = True
         elif ch == "万":
             section = (section + number) * 10000
-            total, section, number, matched = total + section, 0, 0, True
+            total += section
+            section = 0
+            number = 0
+            last_unit = 10000
+            zero_after_unit = False
+            matched = True
         else:
             return None
-    return float(total + section + number) if matched else None
+    if number:
+        if last_unit >= 10 and not zero_after_unit:
+            # 「一百五」→ 5 × 10；「一万二」→ 2 × 1000
+            section += number * (last_unit // 10)
+        else:
+            section += number
+    return float(total + section) if matched else None
 
 
 def _extract_amount(text: str) -> float | None:

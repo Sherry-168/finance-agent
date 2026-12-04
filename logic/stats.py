@@ -28,7 +28,12 @@ def total_expense(records: list[dict]) -> int:
 
 
 def summary(records: list[dict]) -> dict:
-    """月度概览：总额（分）、笔数、日均（分，按活跃天数计）。"""
+    """月度概览：总额（分）、笔数、日均（分，按**活跃天数**计）。
+
+    注意与 `/stats/summary` 的口径差异：本函数是纯函数，拿不到「今天是几号」，
+    所以只能用有消费的天数做分母；HTTP 接口的 `daily_avg` 用的是「当月已过天数」。
+    两者服务于不同场景（这里给离线分析复用，接口给前端展示），不要互相套用。
+    """
     total = total_expense(records)
     cnt = len(records)
     days = len({r["occurred_at"][:10] for r in records}) or 1

@@ -3,16 +3,16 @@
 用途
 ----
 蔡适伶的归因算法、史雅萱的分析接口、李语琛的分析意图、林丹苗的对比页，
-都使用 `fixtures/two_month_ledger.json` 这一份固定数据，保证手算预期一致。
+都使用 `two_month_ledger.json` 这一份固定数据，保证手算预期一致。
 
 用法
 ----
     # 1) 作为模块使用（测试里）：
-    from fixtures.load_two_month_ledger import load_case
+    from load_two_month_ledger import load_case
     ids = load_case(conn, "growth")       # 返回插入的 record id 列表
 
     # 2) 命令行灌进指定库（默认 data/finance.db，建议用临时库）：
-    python fixtures/load_two_month_ledger.py --db /tmp/fixture.db --case growth
+    python load_two_month_ledger.py --db /tmp/fixture.db --case growth
 
 注意
 ----
@@ -25,7 +25,10 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
+
+from db import dao
 
 ROOT = Path(__file__).resolve().parent
 LEDGER_PATH = Path(__file__).resolve().parent / "two_month_ledger.json"
@@ -67,11 +70,12 @@ def main() -> int:
     args = ap.parse_args()
 
     cases = [c["id"] for c in load_ledger()["cases"]] if args.case == "all" else [args.case]
-    conn = sqlite3.connect(args.db)
-    for cid in cases:
-        ids = load_case(conn, cid)
-        print(f"[ok] case={cid} 插入 {len(ids)} 笔")
-    conn.close()
+    with closing(sqlite3.connect(args.db)) as conn:
+        dao.init_db(conn)
+        for cid in cases:
+            user_id = f"{load_ledger()['user_id']}_{cid}" if args.case == "all" else None
+            ids = load_case(conn, cid, user_id=user_id)
+            print(f"[ok] case={cid} 插入 {len(ids)} 笔")
     return 0
 
 
