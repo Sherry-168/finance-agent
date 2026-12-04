@@ -6,6 +6,7 @@
 """
 
 from datetime import datetime
+from html import escape
 
 from ui.cards import category_icon, category_label, format_yuan
 
@@ -96,8 +97,9 @@ def query_table_markdown(table: list) -> str:
     )
     lines = [f"| {heading} | 金额 | 笔数 |", "|---|---:|---:|"]
     for item in table:
-        category = str(item.get(dimension) or "—").replace("|", "\\|").replace("\n", " ")
+        value = str(item.get(dimension) or "—").replace("|", "\\|").replace("\n", " ")
+        label = category_label(value) if dimension == "category" else escape(value)
         lines.append(
-            f"| {category_label(category)} | {format_yuan(item.get('total'))} | {item.get('count', 0)} |"
+            f"| {label} | {format_yuan(item.get('total'))} | {item.get('count', 0)} |"
         )
     return "\n".join(lines)
