@@ -46,7 +46,17 @@ def test_query_table_markdown_uses_backend_numbers():
     markdown = chatui.query_table_markdown(
         [{"category": "餐饮", "total": 1286.5, "count": 42}]
     )
-    assert "| 餐饮 | ¥1,286.50 | 42 |" in markdown
+    category_cell, amount, count = markdown.splitlines()[-1][2:-2].split(" | ")
+    assert "category_food.jpg" in category_cell and category_cell.endswith("餐饮</span>")
+    assert (amount, count) == ("¥1,286.50", "42")
+
+
+def test_query_table_markdown_displays_merchant_as_text():
+    markdown = chatui.query_table_markdown(
+        [{"merchant": "餐饮", "total": 1286.5, "count": 42}]
+    )
+    assert markdown.splitlines()[0] == "| 商户 | 金额 | 笔数 |"
+    assert markdown.splitlines()[-1] == "| 餐饮 | ¥1,286.50 | 42 |"
 
 
 def test_budget_list_uses_get_budgets(monkeypatch):

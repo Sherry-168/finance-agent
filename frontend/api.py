@@ -376,6 +376,7 @@ def list_records(
     category: str | None = None,
     page: int = 1,
     size: int = 10,
+    timeout: float | None = None,
 ) -> dict:
     """GET /records —— 分页明细。"""
     params = {"page": page, "size": size}
@@ -385,7 +386,7 @@ def list_records(
         params["end"] = end
     if category:
         params["category"] = category
-    return normalize_records_page(request("GET", "/records", params=params), page, size)
+    return normalize_records_page(request("GET", "/records", params=params, timeout=timeout), page, size)
 
 
 def update_record(record_id: int, payload: dict) -> dict:
@@ -508,3 +509,21 @@ def demo_reset() -> dict:
 
 def demo_preview() -> dict:
     return request("GET", "/demo/preview") or {}
+
+
+# ---------------------------------------------------------------- 本地演示登录
+
+
+def auth_code(phone: str) -> dict:
+    """POST /auth/code —— 生成并直接返回本地演示验证码。"""
+    return request("POST", "/auth/code", json_body={"phone": phone}) or {}
+
+
+def auth_verify(phone: str, code: str) -> dict:
+    """POST /auth/verify —— 校验本地演示验证码并建立会话。"""
+    return request("POST", "/auth/verify", json_body={"phone": phone, "code": code}) or {}
+
+
+def auth_me(token: str) -> dict:
+    """GET /auth/me —— 校验浏览器保存的会话令牌。"""
+    return request("GET", "/auth/me", params={"token": token}) or {}

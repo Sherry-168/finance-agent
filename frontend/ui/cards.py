@@ -6,6 +6,8 @@ Gradio 原生组件对卡片、进度条支持有限，
 
 import json
 from html import escape
+from pathlib import Path
+from urllib.parse import quote
 
 from config import APP_SUBTITLE, APP_TITLE
 
@@ -20,6 +22,25 @@ _CATEGORY_SLUG = {
     "教育": "education",
     "其他": "other",
 }
+_ASSETS_DIR = Path(__file__).resolve().parents[1] / "assets"
+
+
+def category_icon(category: str | None, class_name: str = "fa-inline-category-icon") -> str:
+    """返回本地类别 IP 图标；由 Gradio 静态文件路由提供。"""
+    slug = _CATEGORY_SLUG.get(str(category or ""), "other")
+    filename = f"category_{slug}.jpg" if slug != "other" else "mascot.jpg"
+    src = quote(str(_ASSETS_DIR / filename), safe="")
+    return (
+        f'<img class="{escape(class_name)}" src="/gradio_api/file={src}" '
+        'alt="" aria-hidden="true" loading="lazy">'
+    )
+
+
+def category_label(category: str | None) -> str:
+    """带图标的行内类别名；总预算、全部等聚合项不添加图标。"""
+    text = str(category or "其他")
+    icon = category_icon(text) if text in _CATEGORY_SLUG and text != "其他" else ""
+    return f'<span class="fa-category-label">{icon}{escape(text)}</span>'
 
 # 侧栏预算压力三档：分界值集中在此，便于评审时调整
 _PRESSURE_WARN = 0.8
@@ -149,6 +170,88 @@ def today_overview(
     """
 
 
+def account_overview(
+    day: dict | None,
+    summary: dict | None,
+    total_budget: dict | None,
+    records_page: dict | None,
+    notice: str = "",
+    notice_kind: str = "",
+    notice_tip: str = "",
+) -> str:
+    """我的账户：今日支出、三项指标与今日流水；无数据时明确占位。"""
+    day = day or {}
+    summary = summary or {}
+    spent = format_yuan(day.get("total"))
+    count = day.get("count")
+    count_text = f"{count} 笔" if isinstance(count, int) else "--"
+    month_spent = format_yuan(summary.get("total"))
+    amount = (total_budget or {}).get("amount")
+    used = (total_budget or {}).get("used")
+    remaining = (
+        float(amount) - float(used)
+        if isinstance(amount, (int, float)) and isinstance(used, (int, float))
+        else None
+    )
+    remaining_text = format_yuan(remaining) if remaining is not None else "¥ --"
+
+    notice_html = ""
+    if notice:
+        notice_html = (
+            f'<div class="fa-dash-notice is-{notice_kind}" title="{escape(notice_tip or notice)}">'
+            f'<i class="fa-state-dot"></i><span>{escape(notice)}</span></div>'
+        )
+
+    if records_page is None:
+        records_html = '<div class="fa-account-empty">正在读取今日流水…</div>'
+    else:
+        items = records_page.get("items") or []
+        if not items:
+            records_html = (
+                '<div class="fa-account-empty"><b>今天还没有支出记录</b>'
+                '<span>去「对话记账」说一句话，记下今天的每一笔。</span></div>'
+            )
+        else:
+            rows = []
+            for item in items[:6]:
+                occurred_at = str(item.get("occurred_at") or "")
+                time_text = escape(occurred_at[11:16] or "--:--")
+                category_name = str(item.get("category") or "其他")
+                category = escape(category_name)
+                icon = category_icon(
+                    category_name, "fa-account-record-dot fa-account-record-icon"
+                )
+                title = escape(str(item.get("merchant") or item.get("note") or category_name))
+                rows.append(
+                    '<li class="fa-account-record">'
+                    f'{icon}'
+                    f'<span class="fa-account-record-main"><b>{title}</b><i>{category} · {time_text}</i></span>'
+                    f'<strong>{format_yuan(item.get("amount"))}</strong></li>'
+                )
+            records_html = '<ul class="fa-account-records">' + "".join(rows) + "</ul>"
+
+    return f"""
+    <div class="fa-account-inner">
+      <div class="fa-account-greeting"><b>嗨，今天也照顾好每一笔小支出</b><span>我的账户 · 今日账单</span></div>
+      <section class="fa-account-hero">
+        <span class="fa-account-hero-label">今日支出</span>
+        <div class="fa-account-hero-amount">{spent}</div>
+        <span class="fa-account-hero-sub">清晰记录，让每一天都心里有数</span>
+      </section>
+      <div class="fa-account-metrics">
+        <div><span>今日笔数</span><b>{count_text}</b></div>
+        <div><span>本月支出</span><b>{month_spent}</b></div>
+        <div><span>预算剩余</span><b>{remaining_text}</b></div>
+      </div>
+      <section class="fa-account-list-card">
+        <div class="fa-section-head"><span class="fa-section-title">今日流水</span><span class="fa-account-list-sub">按时间倒序</span></div>
+        {records_html}
+      </section>
+      {notice_html}
+    </div>
+    """
+
+
 def sidebar_budget_skeleton() -> str:
     """首帧占位：只画结构不填数据，避免先展示 Mock 数字与「示范模式」提示。"""
     return """
@@ -256,13 +359,13 @@ def format_ratio(value) -> str:
 
 
 def category_chip(category: str | None) -> str:
-    """B2：类别渲染为彩色 chip，圆点颜色与图表色板同源（B6）。"""
+    """类别 chip：图标使用负外边距占据原圆点槽位，不改变 chip 总宽度。"""
     if not category:
-        return '<span class="fa-cat-chip is-other"><i class="fa-cat-dot"></i>待补充</span>'
+        return f'<span class="fa-cat-chip is-other">{category_icon(None, "fa-cat-dot fa-cat-icon")}待补充</span>'
     slug = _CATEGORY_SLUG.get(str(category), "other")
     return (
         f'<span class="fa-cat-chip is-{slug}">'
-        f'<i class="fa-cat-dot"></i>{escape(str(category))}</span>'
+        f'{category_icon(str(category), "fa-cat-dot fa-cat-icon")}{escape(str(category))}</span>'
     )
 
 
@@ -397,8 +500,7 @@ def draft_card(draft: dict) -> str:
 
     badge = "fa-badge is-ok" if not missing else "fa-badge is-warn"
     badge_text = "槽位齐全" if not missing else "待补充"
-    draft_id = escape(str(draft.get("draft_id") or ""))
-    title = f"草稿确认卡{f' · {draft_id}' if draft_id else ''}"
+    title = "草稿确认卡"
 
     return f"""
     <div class="fa-draft">
@@ -512,7 +614,7 @@ def ocr_drafts_card(drafts: list, engine: str = "") -> str:
         warn = f' <span class="fa-missing">待补充 {escape("、".join(str(item) for item in missing))}</span>' if missing else ""
         rows.append(
             '<div class="fa-field-row">'
-            f'<span class="fa-field-label">{index}. {escape(str(fields.get("category") or "其他"))}</span>'
+            f'<span class="fa-field-label">{index}. {category_label(str(fields.get("category") or "其他"))}</span>'
             f'<span class="fa-field-value">{format_yuan(fields.get("amount"))} · {escape(meta)}{warn}</span>'
             "</div>"
         )
@@ -538,7 +640,7 @@ def budget_progress(items: list, notice: str = "") -> str:
     status_labels = {"normal": "正常", "warning": "预警", "over": "超支"}
     rows = []
     for item in items:
-        name = escape(str(item.get("category") or "总预算"))
+        name = category_label(str(item.get("category") or "总预算"))
         amount = item.get("amount")
         used = item.get("used")
         ratio = item.get("used_ratio")
@@ -591,7 +693,7 @@ def budget_list(items: list, notice: str = "") -> str:
     else:
         rows = "".join(
             "<tr>"
-            f"<td>{escape(str(item.get('category') or '总预算'))}</td>"
+            f"<td>{category_label(str(item.get('category') or '总预算'))}</td>"
             f"<td style='text-align:right'>{format_yuan(item.get('amount'))}</td>"
             f"<td style='text-align:right;opacity:.65'>#{escape(str(item.get('id', '—')))}</td>"
             "</tr>"
@@ -738,7 +840,7 @@ def analysis_card(analysis: dict) -> str:
         '<div class="fa-analysis-card">'
         '<div class="fa-analysis-head">'
         '<span class="fa-section-title">消费差异分析</span>'
-        f'<span class="fa-badge">{escape(str(category))} · {mode_label}</span></div>'
+        f'<span class="fa-badge">{category_label(str(category))} · {mode_label}</span></div>'
         '<div class="fa-analysis-periods">'
         f'{period_html("本期", current, "is-current")}'
         f'{period_html("基期", baseline, "is-baseline")}'

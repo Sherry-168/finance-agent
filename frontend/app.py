@@ -21,16 +21,20 @@ import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from pathlib import Path
+from urllib.parse import quote
 
 import gradio as gr
 
 import api
 import mock
 from config import APP_TITLE, SERVER_NAME, SERVER_PORT
+from ui.cards import _CATEGORY_SLUG
 from ui import alerts
 from ui import cards as c
 from ui.tabs.demo_tab import load_demo_data as demo_load
 from ui.tabs import (
+    build_account_tab,
     build_budget_tab,
     build_chat_tab,
     build_demo_tab,
@@ -39,8 +43,11 @@ from ui.tabs import (
 )
 from ui.theme import APP_CSS, app_theme
 
+MASCOT_PATH = Path(__file__).resolve().parent / "assets" / "mascot.jpg"
+
 # 左侧导航：(显示名, elem_id, 目标 tab id, 视图标题, 面包屑)
 NAV_ITEMS = [
+    ("我的账户", "sidebar-account", "tab-account", "我的账户", "账户 / 今日概览"),
     ("对话记账", "sidebar-chat", "tab-chat", "对话记账", "记账 / 对话记账"),
     ("统计图表", "sidebar-stats", "tab-stats", "统计图表", "分析 / 统计图表"),
     ("预算中心", "sidebar-budget", "tab-budget", "预算中心", "管理 / 预算中心"),
@@ -73,22 +80,28 @@ def refresh_shell(dismissed):
     /budgets/alerts 只负责侧栏预算与今日概览的实时进度，两者不再混用。
     """
     month = date.today().strftime("%Y-%m")
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    today = date.today().isoformat()
+    with ThreadPoolExecutor(max_workers=5) as pool:
         f_alerts = pool.submit(api.alerts_list, month, True, timeout=_WIDGET_TIMEOUT)
         f_budget = pool.submit(api.budget_alerts, month, timeout=_WIDGET_TIMEOUT)
         f_summary = pool.submit(api.stats_summary, month, timeout=_WIDGET_TIMEOUT)
         f_trend = pool.submit(api.stats_trend, 1, timeout=_WIDGET_TIMEOUT)
+        f_records = pool.submit(api.list_records, start=today, end=today, size=6, timeout=_WIDGET_TIMEOUT)
         alert_data, alert_msg, alert_kind = _safe_load(f_alerts, lambda: mock.alerts_list(month))
         budget, budget_msg, budget_kind = _safe_load(f_budget, lambda: mock.budget_alerts(month))
         summary, summary_msg, summary_kind = _safe_load(f_summary, lambda: mock.stats_summary(month))
         trend, trend_msg, trend_kind = _safe_load(f_trend, lambda: mock.stats_trend(1))
+        records_page, records_msg, records_kind = _safe_load(
+            f_records, lambda: {"items": [], "total": 0, "page": 1, "size": 6, "pages": 1}
+        )
 
-    kinds = {alert_kind, budget_kind, summary_kind, trend_kind}
+    kinds = {alert_kind, budget_kind, summary_kind, trend_kind, records_kind}
     if "error" in kinds:
         # 接口在线但返回异常：宁可显示占位符，也不拿 Mock 数字冒充真实数据
         budget, summary, trend, alert_data = {}, {}, {}, {}
+        records_page = None
         notice, notice_kind = "数据更新失败 · 自动重试", "error"
-        notice_tip = next((m for m in (alert_msg, budget_msg, summary_msg, trend_msg) if m), "服务暂时不可用")
+        notice_tip = next((m for m in (alert_msg, budget_msg, summary_msg, trend_msg, records_msg) if m), "服务暂时不可用")
     elif "demo" in kinds:
         notice, notice_kind, notice_tip = "演示数据 · 未连接后端", "demo", mock.NOTICE
     else:
@@ -122,6 +135,15 @@ def refresh_shell(dismissed):
         c.sidebar_budget(summary, total, notice, notice_kind, notice_tip),
         c.today_overview(day, total, notice, notice_kind, notice_tip),
         gr.update(visible=unread > 0, value=f"{unread} 条提醒"),  # 跨页提醒徽标
+        c.account_overview(
+            day if not notice_kind else None,
+            summary if not notice_kind else None,
+            total if not notice_kind else None,
+            records_page if not notice_kind else None,
+            notice,
+            notice_kind,
+            notice_tip,
+        ),
     )
 
 
@@ -248,6 +270,26 @@ BIND_ALERT_CLOSE_JS = """() => {
 DATE_PICKER_JS = r"""() => {
   const YEAR_MIN = 2023, YEAR_MAX = 2040;
   function pad(n) { return String(n).padStart(2, '0'); }
+  // 月份显示成「2026 年 12 月」，底层输入仍是 2026-12，不影响接口参数。
+  function displayValue(text, mode) {
+    if (mode === 'month') {
+      const m = /^(\d{4})-(\d{1,2})$/.exec((text || '').trim());
+      if (m) return m[1] + ' 年 ' + parseInt(m[2], 10) + ' 月';
+    }
+    return text || '';
+  }
+  function parseDate(text, mode, fallbackText) {
+    const s = (text || '').trim() || (fallbackText || '').trim();
+    if (mode === 'month') {
+      const m = /^(\d{4})-(\d{1,2})$/.exec(s);
+      if (m) return { y: +m[1], m: +m[2] - 1, d: 1 };
+    } else {
+      const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+      if (m) return { y: +m[1], m: +m[2] - 1, d: +m[3] };
+    }
+    const now = new Date();
+    return { y: now.getFullYear(), m: now.getMonth(), d: now.getDate() };
+  }
   function wrap(input, mode) {
     if (!input || input.dataset.pickerWrapped === '1') return;
     input.dataset.pickerWrapped = '1';
@@ -273,7 +315,7 @@ DATE_PICKER_JS = r"""() => {
     trigger.setAttribute('aria-expanded', 'false');
     const value = document.createElement('span');
     value.className = 'fa-date-value';
-    value.textContent = input.value || (mode === 'month' ? '2026-11' : '2026-11-01');
+    value.textContent = displayValue(input.value || input.placeholder || (mode === 'month' ? '2026-11' : '2026-11-01'), mode);
     const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     chevron.setAttribute('class', 'fa-date-chevron');
     chevron.setAttribute('viewBox', '0 0 16 16');
@@ -285,96 +327,131 @@ DATE_PICKER_JS = r"""() => {
     pop.className = 'fa-date-pop fa-date-pop-' + mode;
     pop.setAttribute('role', 'dialog');
     pop.hidden = true;
-    const parts = mode === 'month' ? ['year', 'month'] : ['year', 'month', 'day'];
-    const heads = { year: '年', month: '月', day: '日' };
-    const cols = document.createElement('div');
-    cols.className = 'fa-date-cols';
-    parts.forEach(part => {
-      const col = document.createElement('div');
-      col.className = 'fa-date-col';
-      const head = document.createElement('div');
-      head.className = 'fa-date-col-head';
-      head.textContent = heads[part];
-      const scroll = document.createElement('div');
-      scroll.className = 'fa-date-scroll';
-      scroll.dataset.part = part;
-      let values = [];
-      if (part === 'year') { for (let y = YEAR_MIN; y <= YEAR_MAX; y++) values.push(String(y)); }
-      if (part === 'month') { for (let m = 1; m <= 12; m++) values.push(pad(m)); }
-      if (part === 'day') { for (let d = 1; d <= 31; d++) values.push(pad(d)); }
-      values.forEach(v => {
-        const opt = document.createElement('button');
-        opt.type = 'button';
-        opt.className = 'fa-date-opt';
-        opt.textContent = v;
-        opt.addEventListener('click', () => {
-          scroll.querySelectorAll('.fa-date-opt').forEach(o => o.classList.remove('is-active'));
-          opt.classList.add('is-active');
-        });
-        scroll.appendChild(opt);
-      });
-      col.appendChild(head); col.appendChild(scroll); cols.appendChild(col);
-    });
-    pop.appendChild(cols);
-    const foot = document.createElement('div');
-    foot.className = 'fa-date-pop-foot';
-    const hint = document.createElement('span');
-    hint.className = 'fa-date-hint';
-    hint.textContent = '上下滑动选择';
-    const ok = document.createElement('button');
-    ok.type = 'button'; ok.className = 'fa-date-mini'; ok.textContent = '确定';
-    foot.appendChild(hint); foot.appendChild(ok); pop.appendChild(foot);
+    const head = document.createElement('div');
+    head.className = 'fa-cal-head';
+    const prev = document.createElement('button');
+    prev.type = 'button'; prev.className = 'fa-cal-nav'; prev.textContent = '‹'; prev.dataset.nav = '-1';
+    const title = document.createElement('span');
+    title.className = 'fa-cal-title';
+    const next = document.createElement('button');
+    next.type = 'button'; next.className = 'fa-cal-nav'; next.textContent = '›'; next.dataset.nav = '1';
+    head.appendChild(prev); head.appendChild(title); head.appendChild(next);
+    const body = document.createElement('div');
+    body.className = 'fa-cal-body';
+    pop.appendChild(head); pop.appendChild(body);
     host.appendChild(pop);
-    function syncFromInput() {
-      const bits = (input.value || '').split('-');
-      parts.forEach((part, i) => {
-        const scroll = pop.querySelector('[data-part="' + part + '"]');
-        const target = bits[i] || (part === 'year' ? '2026' : pad(1));
-        let active = null;
-        scroll.querySelectorAll('.fa-date-opt').forEach(o => {
-          o.classList.toggle('is-active', o.textContent === target);
-          if (o.textContent === target) active = o;
+    let view = parseDate(input.value, mode, input.placeholder);
+    let selected = parseDate(input.value, mode, input.placeholder);
+    function render() {
+      title.textContent = mode === 'month'
+        ? view.y + '年'
+        : view.y + '年' + (view.m + 1) + '月';
+      body.innerHTML = '';
+      if (mode === 'month') {
+        const grid = document.createElement('div');
+        grid.className = 'fa-cal-grid fa-cal-months';
+        for (let m = 0; m < 12; m++) {
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = 'fa-cal-cell';
+          cell.textContent = (m + 1) + '月';
+          if (selected.y === view.y && selected.m === m) cell.classList.add('is-selected');
+          cell.addEventListener('click', () => commit(view.y + '-' + pad(m + 1)));
+          grid.appendChild(cell);
+        }
+        body.appendChild(grid);
+      } else {
+        const week = document.createElement('div');
+        week.className = 'fa-cal-week';
+        ['一', '二', '三', '四', '五', '六', '日'].forEach(t => {
+          const s = document.createElement('span');
+          s.textContent = t;
+          week.appendChild(s);
         });
-        if (active) scroll.scrollTop = Math.max(0, active.offsetTop - scroll.clientHeight / 2 + active.offsetHeight / 2);
-      });
-      value.textContent = input.value || value.textContent;
-    }
-    trigger.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const open = trigger.getAttribute('aria-expanded') === 'true';
-      document.querySelectorAll('.fa-date-pop').forEach(p => { p.hidden = true; p.style.position = ''; });
-      document.querySelectorAll('.fa-date-trigger').forEach(t => t.setAttribute('aria-expanded', 'false'));
-      if (!open) {
-        // 弹层用 fixed 定位，避免被 Gradio 滚动容器的 overflow 裁掉
-        const r = trigger.getBoundingClientRect();
-        pop.hidden = false;
-        pop.style.position = 'fixed';
-        const popW = pop.offsetWidth || 280;
-        pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - popW - 8)) + 'px';
-        pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - 235)) + 'px';
-        pop.style.zIndex = '200';
-        trigger.setAttribute('aria-expanded', 'true');
-        syncFromInput();
+        body.appendChild(week);
+        const grid = document.createElement('div');
+        grid.className = 'fa-cal-grid';
+        const first = new Date(view.y, view.m, 1);
+        const start = (first.getDay() + 6) % 7;
+        for (let i = 0; i < 42; i++) {
+          const dt = new Date(view.y, view.m, 1 - start + i);
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = 'fa-cal-cell';
+          cell.textContent = dt.getDate();
+          if (dt.getMonth() !== view.m) cell.classList.add('is-muted');
+          if (selected.y === dt.getFullYear() && selected.m === dt.getMonth() && selected.d === dt.getDate()) {
+            cell.classList.add('is-selected');
+          }
+          cell.addEventListener('click', () => commit(
+            dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate())
+          ));
+          grid.appendChild(cell);
+        }
+        body.appendChild(grid);
       }
-    });
-    ok.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const vals = parts.map(part => {
-        const o = pop.querySelector('[data-part="' + part + '"] .is-active');
-        return o ? o.textContent : '';
-      });
-      const text = vals.join('-');
+    }
+    function commit(text) {
       input.value = text;
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
-      value.textContent = text;
+      value.textContent = displayValue(text, mode);
+      selected = parseDate(text, mode, input.placeholder);
+      view = { ...selected };
+      close();
+    }
+    function close() {
       pop.hidden = true;
       trigger.setAttribute('aria-expanded', 'false');
+    }
+    function open() {
+      const current = parseDate(input.value, mode, input.placeholder);
+      selected = current;
+      view = { ...current };
+      render();
+      const r = trigger.getBoundingClientRect();
+      // 月份弹层严格等宽于按钮；日期日历至少 240px，避免 7 列被压扁。
+      const width = mode === 'month' ? r.width : Math.max(240, r.width);
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+      pop.hidden = false;
+      pop.style.setProperty('position', 'fixed', 'important');
+      pop.style.setProperty('width', width + 'px', 'important');
+      pop.style.setProperty('left', left + 'px', 'important');
+      pop.style.setProperty('top', (r.bottom + 6) + 'px', 'important');
+      pop.style.setProperty('max-height', Math.max(140, window.innerHeight - r.bottom - 14) + 'px', 'important');
+      pop.style.setProperty('overflow-y', 'auto', 'important');
+      pop.style.setProperty('z-index', '200', 'important');
+      trigger.setAttribute('aria-expanded', 'true');
+      value.textContent = displayValue(input.value || input.placeholder, mode) || value.textContent;
+    }
+    head.addEventListener('click', (e) => {
+      const nav = e.target.closest('[data-nav]');
+      if (!nav) return;
+      e.stopPropagation();
+      const step = Number(nav.dataset.nav);
+      if (mode === 'month') {
+        view.y += step;
+      } else {
+        view.m += step;
+        if (view.m < 0) { view.m = 11; view.y -= 1; }
+        if (view.m > 11) { view.m = 0; view.y += 1; }
+      }
+      render();
+    });
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isOpen = trigger.getAttribute('aria-expanded') === 'true';
+      document.querySelectorAll('.fa-date-pop').forEach(p => { p.hidden = true; });
+      document.querySelectorAll('.fa-date-trigger').forEach(t => t.setAttribute('aria-expanded', 'false'));
+      if (!isOpen) open();
     });
     document.addEventListener('click', (e) => {
-      if (!host.contains(e.target)) { pop.hidden = true; trigger.setAttribute('aria-expanded', 'false'); }
+      if (!host.contains(e.target)) close();
     });
-    syncFromInput();
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') close();
+    });
+    value.textContent = displayValue(input.value || input.placeholder, mode) || value.textContent;
   }
   function bindAll() {
     document.querySelectorAll('.fa-date-input').forEach(el => {
@@ -395,8 +472,194 @@ DATE_PICKER_JS = r"""() => {
   }
 }"""
 
+# 类别下拉菜单选项图标：Gradio Dropdown 的 menu li 打开时把纯文字替换为「图标+文字」。
+_CATEGORY_ICON_MAP = json.dumps({
+    name: "/gradio_api/file=" + quote(str(MASCOT_PATH.parent / f"category_{slug}.jpg"), safe="")
+    for name, slug in _CATEGORY_SLUG.items()
+    if slug != "other"
+}, ensure_ascii=False)
+CATEGORY_DROPDOWN_JS = f"""() => {{
+  const ICON_MAP = {_CATEGORY_ICON_MAP};
+  if (window.__faDropdownIconsBound) return;
+  window.__faDropdownIconsBound = true;
+
+  const injectOptionIcon = (li) => {{
+    if (!li || li.dataset.faIconInjected === '1') return;
+    let text = (li.textContent || '').trim();
+    // Gradio 多选下拉会在每个选项前加 "✓ " 前缀，先 strip 掉
+    text = text.replace(/^[✓✗]\\s*/, '');
+    if (!text || li.querySelector('img.fa-dropdown-icon')) return;
+    const iconSrc = ICON_MAP[text];
+    if (!iconSrc) return;
+    li.dataset.faIconInjected = '1';
+    // 只在选项最前面插入图标，保留原始文本节点和子节点，避免破坏 Gradio 事件绑定
+    const img = document.createElement('img');
+    img.className = 'fa-dropdown-icon';
+    img.src = iconSrc;
+    img.alt = '';
+    img.setAttribute('aria-hidden', 'true');
+    img.loading = 'lazy';
+    li.insertBefore(img, li.firstChild);
+  }};
+
+  const injectAll = () => {{
+    // Gradio 6 的多选下拉用 ul.option-list > li.item 结构
+    const items = document.querySelectorAll(
+      '.option-list li, .gr-dropdown-options li, .dropdown-menu li, .item, .gr-checkboxgroup label, .gr-radiogroup label'
+    );
+    items.forEach(injectOptionIcon);
+  }};
+
+  document.addEventListener('click', (ev) => {{
+    const t = ev.target;
+    const parent = t.closest(
+      '.gr-dropdown, .gr-dropdown-options, .dropdown-menu, .option-list, .options, [role="combobox"], [role="listbox"]'
+    );
+    if (parent) {{
+      setTimeout(injectAll, 60);
+      setTimeout(injectAll, 260);
+      setTimeout(injectAll, 600);
+    }}
+  }}, true);
+  if (window.MutationObserver) {{
+    new MutationObserver(injectAll).observe(document.body, {{ childList: true, subtree: true }});
+  }}
+  injectAll();
+  // 兜底：每 1.5s 重扫一次，应对动态渲染延迟
+  setInterval(injectAll, 1500);
+}}"""
+
+# 启动屏 IP 挥手动画：Gradio gr.Image 的 img 渲染有 transform 重置，用 JS 直接设内联样式确保生效。
+SPLASH_WAVE_JS = r"""() => {
+  const apply = () => {
+    const imgs = document.querySelectorAll('.fa-splash-mascot img');
+    imgs.forEach((img) => {
+      if (img._faWaveApplied) return;
+      img._faWaveApplied = true;
+      img.style.animation = 'fa-splash-wave 3.2s ease-in-out infinite';
+      img.style.transformOrigin = '50% 82%';
+      img.style.filter = 'drop-shadow(0 6px 16px rgba(169,138,224,.28))';
+    });
+  };
+  if (window.__faSplashWaveBound) return;
+  window.__faSplashWaveBound = true;
+  apply();
+  if (window.MutationObserver) {
+    new MutationObserver(apply).observe(document.body, { childList: true, subtree: true });
+  }
+}"""
+
 # Plotly 环图扇区悬停凸出：静态 pull 全 0，只在 hover 期间临时写入偏移。
 STATS_PIE_HOVER_JS = r"""() => {
+  // 环图动态圆环：Plotly 画完后对每个扇区做 stroke 扫过，再整体圆揭示
+  (function setupPieRing() {
+    const pieBox = document.querySelector('#chart-pie-box');
+    if (!pieBox) return;
+    if (window.__faPieRing) { window.__faPieRing.replay(); return; }
+
+    let timer = null, moTimer = null;
+    const surface = () => pieBox.querySelector('.svg-container');
+    const gd = () => pieBox.querySelector('#chart-pie .js-plotly-plot');
+    const isVisible = () => pieBox.offsetParent !== null && pieBox.getBoundingClientRect().height > 0;
+
+    const hidePie = () => {
+      const s = surface();
+      if (!s) return;
+      s._pieToken = (s._pieToken || 0) + 1;
+      s.querySelectorAll('.slice path').forEach(p => {
+        p.style.transition = 'none';
+        p.style.strokeDasharray = '';
+        p.style.strokeDashoffset = '';
+      });
+      s.querySelectorAll('.slice').forEach(g => g.classList.remove('fa-slice-revealed'));
+    };
+
+    const playRing = () => {
+      const s = surface(); const plot = gd();
+      if (!s || !plot) return;
+      const token = (s._pieToken || 0) + 1;
+      s._pieToken = token;
+
+      // 图表按容器宽度重排一次，修复窄屏下环图右侧被裁切
+      try { if (window.Plotly) Plotly.Plots.resize(plot); } catch (e) {}
+
+      // 逐扇区 stroke 扫过：纯 stroke-dashoffset 过渡，由合成线程处理，不逐帧重绘 mask
+      const pathArr = Array.from(plot.querySelectorAll('.slice path'));
+      pathArr.forEach(p => {
+        p.style.transition = 'none';
+        p.style.willChange = 'stroke-dashoffset';
+      });
+      plot.querySelectorAll('.slice').forEach(g => g.classList.remove('fa-slice-revealed'));
+
+      pathArr.forEach((p, i) => {
+        requestAnimationFrame(() => {
+          if (token !== s._pieToken) return;
+          const len = p.getTotalLength ? p.getTotalLength() : 200;
+          p.style.strokeDasharray = `${len} 9999`;
+          p.style.strokeDashoffset = `${len}`;
+          p.style.transition = `stroke-dashoffset .62s cubic-bezier(.2,.7,.2,1) ${i * 50}ms`;
+          requestAnimationFrame(() => {
+            if (token !== s._pieToken) return;
+            p.style.strokeDashoffset = '0';
+            setTimeout(() => {
+              if (token !== s._pieToken) return;
+              const g = p.closest('.slice');
+              if (g) g.classList.add('fa-slice-revealed');
+            }, i * 50 + 700);
+          });
+        });
+      });
+    };
+
+    const replay = (attempt) => {
+      attempt = attempt || 0;
+      if (!isVisible()) { if (attempt < 6) setTimeout(() => replay(attempt + 1), 100); return; }
+      hidePie();
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(playRing, 120);
+    };
+
+    window.__faPieRing = { replay };
+    document.addEventListener('click', (ev) => { if (ev.target.closest('[role="tab"]')) hidePie(); }, true);
+
+    // 视口变化时让两张图表重新按容器宽度排版，避免窄屏被裁切
+    if (!window.__faChartResizeBound) {
+      window.__faChartResizeBound = true;
+      let rzTimer = null;
+      const resizeCharts = () => {
+        if (!window.Plotly) return;
+        document.querySelectorAll('#chart-pie .js-plotly-plot, #chart-trend .js-plotly-plot').forEach(node => {
+          try { Plotly.Plots.resize(node); } catch (e) {}
+        });
+      };
+      window.addEventListener('resize', () => {
+        clearTimeout(rzTimer);
+        rzTimer = setTimeout(resizeCharts, 160);
+      });
+      window.addEventListener('orientationchange', () => setTimeout(resizeCharts, 260));
+    }
+    setTimeout(() => {
+      if (!window.Plotly) return;
+      document.querySelectorAll('#chart-pie .js-plotly-plot, #chart-trend .js-plotly-plot').forEach(node => {
+        try { Plotly.Plots.resize(node); } catch (e) {}
+      });
+    }, 300);
+
+    let wasVisible = isVisible(); replay();
+    if (window.IntersectionObserver) {
+      new IntersectionObserver(entries => {
+        const v = entries[0].isIntersecting;
+        if (v && !wasVisible) { wasVisible = true; replay(); }
+        else if (!v) wasVisible = false;
+      }, { threshold: 0.01 }).observe(pieBox);
+    }
+    new MutationObserver(() => {
+      if (!isVisible()) return;
+      hidePie();
+      if (moTimer) clearTimeout(moTimer);
+      moTimer = setTimeout(playRing, 160);
+    }).observe(pieBox, { childList: true, subtree: true });
+  })();
   const gd = document.querySelector('#chart-pie .js-plotly-plot');
   if (!gd || !window.Plotly) return;
   if (gd.dataset.pieHoverBound === '1') return;
@@ -501,12 +764,124 @@ def check_health():
         return gr.update(visible=True), tip
 
 
+def send_login_code(phone: str) -> str:
+    """发送本地演示验证码，并在登录卡内明确展示。"""
+    try:
+        result = api.auth_code((phone or "").strip())
+    except api.ApiError as exc:
+        return c.tip(exc.message, kind="error")
+    return (
+        '<div class="fa-login-code"><span>本地演示验证码</span>'
+        f'<b>{result.get("dev_code", "------")}</b>'
+        '<small>5 分钟内有效，无需真实短信</small></div>'
+    )
+
+
+def verify_login(phone: str, code: str):
+    """验证码登录成功后才显示应用，并默认进入我的账户。"""
+    try:
+        result = api.auth_verify((phone or "").strip(), (code or "").strip())
+    except api.ApiError as exc:
+        return (
+            gr.update(), gr.update(), gr.update(), gr.update(),
+            c.tip(exc.message, kind="error"),
+        )
+    state = {
+        "authenticated": True,
+        "mode": "phone",
+        "token": result.get("token", ""),
+        "phone": result.get("masked_phone", ""),
+    }
+    return (
+        gr.update(visible=False), gr.update(visible=True),
+        gr.update(selected="tab-account"), state, "",
+    )
+
+
+def enter_demo():
+    """演示入口只跳过登录；示例账本仍由原有演示页隔离管理。"""
+    state = {"authenticated": True, "mode": "demo", "token": "", "phone": "演示访客"}
+    return (
+        gr.update(visible=False), gr.update(visible=True),
+        gr.update(selected="tab-account"), state, "",
+    )
+
+
+def restore_after_splash(auth_state):
+    """启动屏结束后恢复有效会话；否则进入登录页。"""
+    state = auth_state or {}
+    restored = dict(state)
+    token = state.get("token", "")
+    if token:
+        try:
+            me = api.auth_me(token)
+            restored.update(authenticated=True, phone=me.get("masked_phone", state.get("phone", "")))
+        except api.ApiError:
+            restored = {}
+    elif not (state.get("authenticated") and state.get("mode") == "demo"):
+        restored = {}
+    if restored.get("authenticated"):
+        return (
+            gr.update(visible=False), gr.update(visible=False), gr.update(visible=True),
+            gr.update(selected="tab-account"), restored,
+        )
+    return (
+        gr.update(visible=False), gr.update(visible=True), gr.update(visible=False),
+        gr.update(), {},
+    )
+
+
 def create_app() -> gr.Blocks:
     """构建 Gradio Blocks 应用（v2.1 三段式布局）。"""
     with gr.Blocks(title=APP_TITLE, analytics_enabled=False) as demo:
+        auth_state = gr.BrowserState({})
+
+        with gr.Column(visible=True, elem_classes=["fa-auth-screen", "fa-splash-view"]) as splash_view:
+            with gr.Column(elem_classes=["fa-splash-content"]):
+                gr.Image(
+                    value=str(MASCOT_PATH), type="filepath", show_label=False,
+                    interactive=False, container=False, buttons=[], min_width=0,
+                    alt_text="记账小助手产品 IP", elem_classes=["fa-splash-mascot"],
+                )
+                gr.HTML(
+                    '<div class="fa-splash-title">记账小助手</div>'
+                    '<div class="fa-splash-subtitle">一句话，搞定记账</div>'
+                    '<div class="fa-splash-click-hint">任意点击</div>'
+                )
+            splash_entry_btn = gr.Button(
+                "任意点击", elem_classes=["fa-splash-hitarea"],
+            )
+
+        with gr.Column(visible=False, elem_classes=["fa-auth-screen", "fa-login-view"]) as login_view:
+            with gr.Column(elem_classes=["fa-login-card"]):
+                gr.Image(
+                    value=str(MASCOT_PATH), type="filepath", show_label=False,
+                    interactive=False, container=False, buttons=[], min_width=0,
+                    alt_text="记账小助手产品 IP", elem_classes=["fa-login-mascot"],
+                )
+                gr.HTML(
+                    '<div class="fa-login-title">欢迎回来</div>'
+                    '<div class="fa-login-subtitle">登录后，先看看今天花了多少</div>'
+                )
+                phone_input = gr.Textbox(
+                    label="手机号", show_label=False,
+                    placeholder="请输入 11 位手机号", max_lines=1,
+                    elem_classes=["fa-login-input"],
+                )
+                with gr.Row(equal_height=True, elem_classes=["fa-login-code-row"]):
+                    code_input = gr.Textbox(
+                        label="验证码", show_label=False,
+                        placeholder="6 位验证码", max_lines=1, scale=1,
+                        elem_classes=["fa-login-input"],
+                    )
+                    send_code_btn = gr.Button("获取验证码", variant="secondary", scale=1, min_width=0)
+                login_btn = gr.Button("登录并查看我的账户", variant="primary", elem_classes=["fa-login-submit"])
+                demo_entry_btn = gr.Button("演示入口 · 免登录", variant="secondary", elem_classes=["fa-login-demo"])
+                login_notice = gr.HTML("", elem_classes=["fa-login-notice"])
+
         demo_style_area = gr.HTML("", elem_classes=["fa-demo-style"])
 
-        with gr.Row(equal_height=False, elem_classes=["fa-app-shell", "ledger-shell"]):
+        with gr.Row(equal_height=False, visible=False, elem_classes=["fa-app-shell", "ledger-shell"]) as app_shell:
             # ---------------------------------------------------------- 左侧功能栏
             with gr.Column(scale=0, min_width=232, elem_classes=["fa-sidebar", "ledger-side"]):
                 gr.HTML(
@@ -518,16 +893,19 @@ def create_app() -> gr.Blocks:
                 )
                 side_budget = gr.HTML(c.sidebar_budget_skeleton(), elem_classes=["fa-side-budget-slot"])
 
+                gr.HTML('<div class="fa-nav-group">账户</div>')
+                nav_account = gr.Button(NAV_ITEMS[0][0], variant="primary", elem_id=NAV_ITEMS[0][1], elem_classes=["fa-sidebar-btn"])
+
                 gr.HTML('<div class="fa-nav-group">记账</div>')
-                nav_chat = gr.Button(NAV_ITEMS[0][0], variant="primary", elem_id=NAV_ITEMS[0][1], elem_classes=["fa-sidebar-btn"])
+                nav_chat = gr.Button(NAV_ITEMS[1][0], variant="secondary", elem_id=NAV_ITEMS[1][1], elem_classes=["fa-sidebar-btn"])
 
                 gr.HTML('<div class="fa-nav-group">分析</div>')
-                nav_stats = gr.Button(NAV_ITEMS[1][0], variant="secondary", elem_id=NAV_ITEMS[1][1], elem_classes=["fa-sidebar-btn"])
+                nav_stats = gr.Button(NAV_ITEMS[2][0], variant="secondary", elem_id=NAV_ITEMS[2][1], elem_classes=["fa-sidebar-btn"])
 
                 gr.HTML('<div class="fa-nav-group">管理</div>')
-                nav_budget = gr.Button(NAV_ITEMS[2][0], variant="secondary", elem_id=NAV_ITEMS[2][1], elem_classes=["fa-sidebar-btn", "fa-nav-badge"])
-                nav_records = gr.Button(NAV_ITEMS[3][0], variant="secondary", elem_id=NAV_ITEMS[3][1], elem_classes=["fa-sidebar-btn"])
-                nav_demo = gr.Button(NAV_ITEMS[4][0], variant="secondary", elem_id=NAV_ITEMS[4][1], elem_classes=["fa-sidebar-btn"])
+                nav_budget = gr.Button(NAV_ITEMS[3][0], variant="secondary", elem_id=NAV_ITEMS[3][1], elem_classes=["fa-sidebar-btn", "fa-nav-badge"])
+                nav_records = gr.Button(NAV_ITEMS[4][0], variant="secondary", elem_id=NAV_ITEMS[4][1], elem_classes=["fa-sidebar-btn"])
+                nav_demo = gr.Button(NAV_ITEMS[5][0], variant="secondary", elem_id=NAV_ITEMS[5][1], elem_classes=["fa-sidebar-btn"])
 
                 gr.HTML(
                     '<div class="fa-side-account">'
@@ -582,7 +960,9 @@ def create_app() -> gr.Blocks:
                         elem_classes=["fa-icon-retry"],
                     )
 
-                with gr.Tabs(elem_classes=["fa-main-tabs"]) as tabs:
+                with gr.Tabs(selected="tab-account", elem_classes=["fa-main-tabs"]) as tabs:
+                    with gr.Tab("我的账户", id="tab-account", elem_classes=["ledger-page", "ledger-account"]) as account_tab_item:
+                        account_handles = build_account_tab()
                     with gr.Tab("记账对话", id="tab-chat") as chat_tab_item:
                         chat_handles = build_chat_tab()
                     with gr.Tab(
@@ -616,7 +996,7 @@ def create_app() -> gr.Blocks:
                     tip_close_btn = gr.Button("", elem_classes=["fa-tip-close"], scale=0)
 
         # ---------------------------------------------------------- 视图切换
-        nav_buttons = [nav_chat, nav_stats, nav_budget, nav_records, nav_demo]
+        nav_buttons = [nav_account, nav_chat, nav_stats, nav_budget, nav_records, nav_demo]
 
         def select_view(tab_id: str, nav_index: int = -1):
             active_nav = nav_index if nav_index >= 0 else next(
@@ -730,10 +1110,51 @@ def create_app() -> gr.Blocks:
             side_budget,
             chat_handles["today_overview"],
             alert_badge_btn,
+            account_handles["overview"],
         ]
 
-        # 首屏只发一个合并请求，且不展示全局进度条（P0-1）
-        demo.load(refresh_shell, inputs=banner_inputs, outputs=shell_outputs, show_progress="hidden")
+        def maybe_refresh(auth, dismissed):
+            """启动屏 / 登录页不请求业务数据，进入应用后才刷新。"""
+            if not (auth or {}).get("authenticated"):
+                return [gr.update() for _ in shell_outputs]
+            return refresh_shell(dismissed)
+
+        account_tab_item.select(
+            refresh_shell, inputs=banner_inputs, outputs=shell_outputs, show_progress="hidden"
+        )
+        send_code_btn.click(send_login_code, inputs=[phone_input], outputs=[login_notice], show_progress="hidden")
+        login_event = login_btn.click(
+            verify_login,
+            inputs=[phone_input, code_input],
+            outputs=[login_view, app_shell, tabs, auth_state, login_notice],
+            show_progress="hidden",
+        )
+        login_event.then(
+            maybe_refresh, inputs=[auth_state, dismissed_state], outputs=shell_outputs,
+            show_progress="hidden",
+        )
+        demo_event = demo_entry_btn.click(
+            enter_demo,
+            inputs=None,
+            outputs=[login_view, app_shell, tabs, auth_state, login_notice],
+            show_progress="hidden",
+        )
+        demo_event.then(
+            maybe_refresh, inputs=[auth_state, dismissed_state], outputs=shell_outputs,
+            show_progress="hidden",
+        )
+        splash_entry_btn.click(
+            restore_after_splash,
+            inputs=[auth_state],
+            outputs=[splash_view, login_view, app_shell, tabs, auth_state],
+            show_progress="hidden",
+        ).then(
+            maybe_refresh, inputs=[auth_state, dismissed_state], outputs=shell_outputs,
+            show_progress="hidden",
+        )
+
+        # 首屏只在完成登录 / 恢复会话后发合并请求，且不展示全局进度条
+        demo.load(maybe_refresh, inputs=[auth_state, dismissed_state], outputs=shell_outputs, show_progress="hidden")
         demo.load(
             fn=None, inputs=None, outputs=None,
             js=nav_a11y_js(NAV_ITEMS[0][1]), show_progress="hidden",
@@ -761,6 +1182,14 @@ def create_app() -> gr.Blocks:
         demo.load(
             fn=None, inputs=None, outputs=None,
             js=DATE_PICKER_JS, show_progress="hidden",
+        )
+        demo.load(
+            fn=None, inputs=None, outputs=None,
+            js=CATEGORY_DROPDOWN_JS, show_progress="hidden",
+        )
+        demo.load(
+            fn=None, inputs=None, outputs=None,
+            js=SPLASH_WAVE_JS, show_progress="hidden",
         )
         for tab_item in (chat_tab_item, records_tab_item, stats_tab_item, budget_tab_item):
             tab_item.select(
@@ -813,7 +1242,7 @@ def create_app() -> gr.Blocks:
         quick_demo_event.then(fn=None, inputs=None, outputs=None, js=GOTO_DEMO_JS)
 
         timer = gr.Timer(60)
-        timer.tick(refresh_shell, inputs=banner_inputs, outputs=shell_outputs, show_progress="hidden")
+        timer.tick(maybe_refresh, inputs=[auth_state, dismissed_state], outputs=shell_outputs, show_progress="hidden")
 
         # ---------------------------------------------------------- 关闭横幅
         dismiss_btn.click(
@@ -835,6 +1264,7 @@ def launch() -> None:
         show_error=True,
         theme=app_theme(),
         css=APP_CSS,
+        allowed_paths=[str(MASCOT_PATH.parent)],
     )
 
 

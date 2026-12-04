@@ -9,10 +9,10 @@ import gradio as gr
 
 _ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 
-# 字体三栈：本地字体、离线可用，与 style.css 的 --font-* 设计令牌一致
+# 全局统一字体：正文、标题、数字共用一套本地字体栈（与 ledger_glass.css --font-ui 一致）
 FONT_SANS = "'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', -apple-system, 'Segoe UI', sans-serif"
-FONT_NUM = "'Bahnschrift', 'DIN Alternate', 'Roboto Condensed', Consolas, monospace"
-FONT_TITLE = "'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif"
+FONT_NUM = FONT_SANS
+FONT_TITLE = FONT_SANS
 
 
 def load_css() -> str:

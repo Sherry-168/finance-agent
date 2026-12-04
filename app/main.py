@@ -25,6 +25,7 @@ from app.routers import (
     analysis,
     agent,
     alerts,
+    auth,
     budgets,
     demo,
     health,
@@ -95,6 +96,7 @@ async def handle_http_error(_: Request, exc: StarletteHTTPException):
 # ---------------------------------------------------------------- 路由注册
 # 契约：Base URL = /api/v1（docs/api.md §1）
 app.include_router(health.router, prefix=API_PREFIX)
+app.include_router(auth.router, prefix=API_PREFIX)
 app.include_router(records.router, prefix=API_PREFIX)
 app.include_router(agent.router, prefix=API_PREFIX)
 app.include_router(query.router, prefix=API_PREFIX)

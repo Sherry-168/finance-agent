@@ -64,7 +64,10 @@ def _data_table_html(title: str, headers: list, rows: list, intro: str = "") -> 
     """图表的等价文本视图：读屏、打印、Plotly 不可用时都能读到数据。"""
     head = "".join(f'<th scope="col">{escape(str(item))}</th>' for item in headers)
     body = "".join(
-        "<tr>" + "".join(f"<td>{escape(str(value))}</td>" for value in row) + "</tr>"
+        "<tr>" + "".join(
+            f"<td>{c.category_label(str(value)) if headers[index] == '类别' else escape(str(value))}</td>"
+            for index, value in enumerate(row)
+        ) + "</tr>"
         for row in rows
     )
     intro_html = f'<div class="fa-chart-data-intro">{escape(intro)}</div>' if intro else ""

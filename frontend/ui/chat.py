@@ -6,8 +6,9 @@
 """
 
 from datetime import datetime
+from html import escape
 
-from ui.cards import format_yuan
+from ui.cards import category_icon, category_label, format_yuan
 
 GREETING = (
     "你好，我是记账助手。说一句话就能记账，比如「昨天打车 32 块」；"
@@ -32,7 +33,7 @@ def draft_summary(draft: dict) -> str:
 
     amount_text = format_yuan(fields.get("amount")) if fields.get("amount") is not None else "未识别"
     lines.append(f"金额：{amount_text}")
-    lines.append(f"类别：{fields.get('category') or '未识别'}")
+    lines.append(f"类别：{category_label(str(fields.get('category') or '未识别'))}")
     if fields.get("merchant"):
         lines.append(f"商户：{fields['merchant']}")
     if fields.get("occurred_at"):
@@ -66,8 +67,9 @@ def analysis_summary(analysis: dict) -> str:
     baseline = analysis.get("baseline") or {}
     category = analysis.get("category") or "全部"
     mode = "完整自然月" if analysis.get("mode") == "full_month" else "截至同一天"
+    icon = category_icon(category, "fa-chat-category-icon") if category != "全部" else ""
     lines = [
-        f"**{category}支出差异（{mode}）**",
+        f"{icon}**{category}支出差异（{mode}）**",
         f"- 本期 {current.get('start') or '--'} ~ {current.get('end') or '--'}：{format_yuan(current.get('total'))}，{current.get('count', '--')} 笔",
         f"- 基期 {baseline.get('start') or '--'} ~ {baseline.get('end') or '--'}：{format_yuan(baseline.get('total'))}，{baseline.get('count', '--')} 笔",
         f"- 支出差额：**{_signed(analysis.get('difference'))}**",
@@ -95,8 +97,9 @@ def query_table_markdown(table: list) -> str:
     )
     lines = [f"| {heading} | 金额 | 笔数 |", "|---|---:|---:|"]
     for item in table:
-        category = str(item.get(dimension) or "—").replace("|", "\\|").replace("\n", " ")
+        value = str(item.get(dimension) or "—").replace("|", "\\|").replace("\n", " ")
+        label = category_label(value) if dimension == "category" else escape(value)
         lines.append(
-            f"| {category} | {format_yuan(item.get('total'))} | {item.get('count', 0)} |"
+            f"| {label} | {format_yuan(item.get('total'))} | {item.get('count', 0)} |"
         )
     return "\n".join(lines)
