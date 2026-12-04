@@ -1124,7 +1124,7 @@ def build_chat_tab() -> dict:
                     value=[],
                     interactive=True,
                     wrap=True,
-                    row_count=(0, "dynamic"),
+                    row_count=0,
                     label="逐行修改（按草稿 ID 对应）",
                     elem_id="ocr-edit-table",
                     elem_classes=["fa-ocr-edit-table"],

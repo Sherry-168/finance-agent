@@ -89,9 +89,14 @@ def query_table_markdown(table: list) -> str:
     """把后端 /query 的 table 渲染成 Markdown 表格（前端不做任何计算）。"""
     if not table:
         return ""
-    lines = ["| 类别 | 金额 | 笔数 |", "|---|---:|---:|"]
+    dimension, heading = next(
+        ((key, label) for key, label in (("merchant", "商户"), ("date", "日期"), ("period", "期间"))
+         if key in table[0]),
+        ("category", "类别"),
+    )
+    lines = [f"| {heading} | 金额 | 笔数 |", "|---|---:|---:|"]
     for item in table:
-        category = str(item.get("category") or "—").replace("|", "\\|")
+        category = str(item.get(dimension) or "—").replace("|", "\\|").replace("\n", " ")
         lines.append(
             f"| {category_label(category)} | {format_yuan(item.get('total'))} | {item.get('count', 0)} |"
         )

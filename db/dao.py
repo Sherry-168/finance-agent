@@ -152,10 +152,15 @@ def add_records(
     confirmed: int = 1,
 ) -> int:
     """批量入库，返回条数。"""
-    return sum(1 for _ in (add_record(conn, r, user_id, confirmed) for r in records))
+    with conn:
+        for record in records:
+            _insert_record(conn, record, user_id, confirmed)
+    return len(records)
 
 
-def update_record(conn: sqlite3.Connection, record_id: int, fields: dict[str, Any]) -> None:
+def update_record(
+    conn: sqlite3.Connection, record_id: int, fields: dict[str, Any], *, user_id: str = DEFAULT_USER
+) -> None:
     """按 id 更新指定字段（确认草稿、修正金额/类别等）。"""
     allowed = {"amount_cents", "category", "merchant", "occurred_at", "note", "confirmed"}
     updates = {k: v for k, v in fields.items() if k in allowed}
@@ -164,12 +169,12 @@ def update_record(conn: sqlite3.Connection, record_id: int, fields: dict[str, An
     if not updates:
         return
     sets = ", ".join(f"{k} = ?" for k in updates)
-    conn.execute(f"UPDATE records SET {sets} WHERE id = ?", (*updates.values(), record_id))
+    conn.execute(f"UPDATE records SET {sets} WHERE id = ? AND user_id = ?", (*updates.values(), record_id, user_id))
     conn.commit()
 
 
-def delete_record(conn: sqlite3.Connection, record_id: int) -> None:
-    conn.execute("DELETE FROM records WHERE id = ?", (record_id,))
+def delete_record(conn: sqlite3.Connection, record_id: int, *, user_id: str = DEFAULT_USER) -> None:
+    conn.execute("DELETE FROM records WHERE id = ? AND user_id = ?", (record_id, user_id))
     conn.commit()
 
 
@@ -198,7 +203,8 @@ def query_records(
     if confirmed is not None:
         sql += " AND confirmed = ?"
         args.append(int(confirmed))
-    sql += " ORDER BY occurred_at DESC"
+    # 同一时间戳必须用 id 兜底，否则翻页顺序取决于 SQLite 的隐式顺序，可能乱序/漏条。
+    sql += " ORDER BY occurred_at DESC, id DESC"
     if page is not None and size:
         sql += " LIMIT ? OFFSET ?"
         args.extend([int(size), (int(page) - 1) * int(size)])
@@ -660,9 +666,44 @@ def scan_and_notify(
     }
     keep = {_key(item["type"], item.get("category"), item.get("data")) for item in items}
 
-    # 清掉「条件已消失」的未读提醒（已读历史保留）
+    # 清掉「条件已消失」的未读提醒（已读历史保留）。
+    # 本月直接按本次扫描结果清理；历史月份不能重新扫描（会破坏跨月保留的契约），
+    # 但需要按业务条件复核一次：删掉/改小那笔记录后，旧超支提醒不能永远挂着。
+    def _still_valid(row: dict[str, Any]) -> bool:
+        parsed = row.get("data")
+        if isinstance(parsed, str):
+            try:
+                parsed = _json.loads(parsed)
+            except ValueError:
+                parsed = {}
+        data = parsed if isinstance(parsed, dict) else {}
+        row_month = data.get("month")
+        if not row_month:
+            return True
+        if str(row.get("type", "")).startswith("budget"):
+            for alert in budget_alerts(conn, month=row_month, user_id=user_id):
+                if (alert["category"] or None) == (row.get("category") or None) and alert["status"] in (
+                    "warning",
+                    "over",
+                ):
+                    return True
+            return False
+        if row.get("type") == "anomaly":
+            record_id = data.get("record_id")
+            if record_id is None:
+                return True
+            exists = conn.execute(
+                "SELECT 1 FROM records WHERE id = ? AND user_id = ? AND confirmed = 1",
+                (int(record_id), user_id),
+            ).fetchone()
+            return exists is not None
+        return True
+
     for row in list_notifications(conn, unread_only=True, user_id=user_id):
-        if _key(row["type"], row["category"], row["data"]) not in keep:
+        key = _key(row["type"], row["category"], row["data"])
+        if key in keep:
+            continue
+        if key[2] == month or not _still_valid(row):
             conn.execute(
                 "DELETE FROM notifications WHERE id = ? AND user_id = ?",
                 (row["id"], user_id),

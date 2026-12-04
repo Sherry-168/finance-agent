@@ -184,16 +184,12 @@ def test_check_asr_mock_mode_exits_2(monkeypatch, capsys):
     import importlib.util
     from pathlib import Path
 
-    import app.adapters.asr as asr_mod
-
-    monkeypatch.setattr(asr_mod, "ASR_PROVIDER", "mock")
-
     root = Path(__file__).resolve().parent.parent
     spec = importlib.util.spec_from_file_location("check_asr_under_test2", root / "scripts" / "check_asr.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
-    assert module.ASR_PROVIDER == "mock"
+    monkeypatch.setattr(module, "ASR_PROVIDER", "mock")
     assert module.main([]) == 2
     out = capsys.readouterr().out
     assert "mock" in out and "ASR_API_KEY" in out

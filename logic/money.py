@@ -17,11 +17,11 @@ def yuan_to_cents(amount) -> int:
         return amount * 100
     try:
         d = Decimal(str(amount))
-    except InvalidOperation:
-        raise ValueError(f"无法解析金额: {amount!r}")
-    if d < 0:
-        raise ValueError(f"金额不能为负: {amount!r}")
-    return int((d * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        if not d.is_finite() or d < 0:
+            raise ValueError(f"金额必须是有限非负数: {amount!r}")
+        return int((d * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    except InvalidOperation as exc:
+        raise ValueError(f"无法解析金额: {amount!r}") from exc
 
 
 def cents_to_yuan(cents: int) -> str:

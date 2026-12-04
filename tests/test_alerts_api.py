@@ -89,8 +89,12 @@ def test_anomaly_alert(api, conn):
     """历史平均 20 元，本月一笔 200 元 → 异常巡检要抓到。"""
     from db import dao
 
-    dao.add_record(conn, {"amount_cents": 2000, "category": "餐饮", "occurred_at": "2026-09-10 12:00"})
-    dao.add_record(conn, {"amount_cents": 2000, "category": "餐饮", "occurred_at": "2026-09-20 12:00"})
+    import datetime as dt
+
+    previous_month = dt.date.today().replace(day=1) - dt.timedelta(days=1)
+    for day in (10, 20):
+        dao.add_record(conn, {"amount_cents": 2000, "category": "餐饮",
+                              "occurred_at": previous_month.replace(day=day).isoformat()})
 
     _add_record(api, 200)
     items = api.get("/api/v1/alerts").json()["data"]["items"]
@@ -110,6 +114,19 @@ def test_mark_single_read(api):
     assert api.get("/api/v1/alerts").json()["data"]["items"] == []
     all_items = api.get("/api/v1/alerts", params={"unread_only": False, "refresh": False}).json()
     assert all_items["data"]["items"][0]["is_read"] == 1
+
+
+def test_month_scan_preserves_old_unread_and_reports_excess(conn):
+    from db import dao
+
+    dao.set_budget(conn, "2026-10", 10000)
+    dao.add_record(conn, {"amount_cents": 15000, "category": "餐饮", "occurred_at": "2026-10-15"})
+    dao.scan_and_notify(conn, month="2026-10")
+    before = dao.list_notifications(conn, unread_only=True)
+    assert len(before) == 1
+    assert "超出预算 ¥50.00" in before[0]["message"]
+    dao.scan_and_notify(conn, month="2026-11")
+    assert dao.list_notifications(conn, unread_only=True) == before
 
 
 def test_read_all(api):
