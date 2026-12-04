@@ -115,6 +115,8 @@ def replay_banner() -> str:
             return c.tip(f"重播横幅失败：{exc.message}", kind="error")
     replayed = result.get("replayed") or 0
     unread = result.get("unread_count") or 0
+    if not unread:
+        return c.tip("个人账本暂时没有可重播的提醒。可先加载演示数据，在下方查看演示预算超支。")
     detail = (
         f"重置 {replayed} 条已读提醒，当前未读 {unread} 条"
         if replayed
@@ -131,7 +133,7 @@ def replay_banner() -> str:
 def build_demo_tab() -> dict:
     gr.HTML(c.demo_card())
 
-    with gr.Row(elem_classes=["fa-toolbar"]):
+    with gr.Row(elem_classes=["fa-toolbar", "fa-demo-actions"]):
         load_btn = gr.Button("一键灌入演示数据", variant="primary", scale=2)
         reset_btn = gr.Button("清空演示数据", variant="stop", scale=1)
         replay_btn = gr.Button("重播个人提醒", variant="secondary", scale=1)
@@ -148,7 +150,8 @@ def build_demo_tab() -> dict:
     )
 
     gr.HTML(
-        c.tip(f"当前后端地址：{API_BASE_URL}　（环境变量 API_BASE_URL 可覆盖）")
+        c.tip("点击「一键灌入演示数据」，在「演示预算」中查看预警和超支。"
+              "个人账本的提醒在对话页顶部显示，关闭后可回这里重播。")
     )
 
     # ---------------- 事件绑定 ----------------

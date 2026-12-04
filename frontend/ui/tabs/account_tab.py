@@ -15,6 +15,8 @@ def build_account_tab() -> dict:
             c.account_overview(None, None, None, None),
             elem_id="account-overview",
         )
+        today_records = gr.Button("", visible="hidden", elem_id="account-today-records")
+        logout = gr.Button("", visible="hidden", elem_id="account-logout")
         gr.Image(
             value=str(MASCOT_PATH),
             type="filepath",
@@ -25,4 +27,4 @@ def build_account_tab() -> dict:
             alt_text="记账小助手产品 IP",
             elem_classes=["fa-account-mascot"],
         )
-    return {"overview": overview}
+    return {"overview": overview, "today_records": today_records, "logout": logout}

@@ -29,6 +29,7 @@ from app.routers import (
     budgets,
     demo,
     health,
+    ledger_import,
     meta,
     ocr,
     query,
@@ -108,6 +109,7 @@ app.include_router(alerts.router, prefix=API_PREFIX)
 app.include_router(voice.router, prefix=API_PREFIX)
 app.include_router(demo.router, prefix=API_PREFIX)
 app.include_router(ocr.router, prefix=API_PREFIX)
+app.include_router(ledger_import.router, prefix=API_PREFIX)
 
 # 根路径健康检查：本地 curl 与容器探活的便捷别名，与 /api/v1/health 等价
 app.include_router(health.router, include_in_schema=False)

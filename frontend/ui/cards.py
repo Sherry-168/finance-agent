@@ -178,8 +178,10 @@ def account_overview(
     notice: str = "",
     notice_kind: str = "",
     notice_tip: str = "",
+    *,
+    identity: str = "",
 ) -> str:
-    """我的账户：今日支出、三项指标与今日流水；无数据时明确占位。"""
+    """我的账户：身份、支出概览与今日流水。"""
     day = day or {}
     summary = summary or {}
     spent = format_yuan(day.get("total"))
@@ -194,6 +196,14 @@ def account_overview(
         else None
     )
     remaining_text = format_yuan(remaining) if remaining is not None else "¥ --"
+    budget_action = "设总预算" if total_budget is None and not notice else "查看预算"
+    identity_html = (
+        f'<div class="fa-account-identity"><span class="fa-account-avatar" aria-hidden="true">我</span>'
+        f'<b>{escape(identity)}</b>'
+        '<button class="fa-account-link" type="button" '
+        'onclick="document.getElementById(\'account-logout\')?.click()">退出</button></div>'
+        if identity else ""
+    )
 
     notice_html = ""
     if notice:
@@ -232,7 +242,7 @@ def account_overview(
 
     return f"""
     <div class="fa-account-inner">
-      <div class="fa-account-greeting"><b>嗨，今天也照顾好每一笔小支出</b><span>我的账户 · 今日账单</span></div>
+      {identity_html}
       <section class="fa-account-hero">
         <span class="fa-account-hero-label">今日支出</span>
         <div class="fa-account-hero-amount">{spent}</div>
@@ -241,10 +251,14 @@ def account_overview(
       <div class="fa-account-metrics">
         <div><span>今日笔数</span><b>{count_text}</b></div>
         <div><span>本月支出</span><b>{month_spent}</b></div>
-        <div><span>预算剩余</span><b>{remaining_text}</b></div>
+        <div><span>预算剩余</span><b>{remaining_text}</b>
+          <button class="fa-account-link" type="button"
+            onclick="document.getElementById('sidebar-budget')?.click()">{budget_action}</button></div>
       </div>
       <section class="fa-account-list-card">
-        <div class="fa-section-head"><span class="fa-section-title">今日流水</span><span class="fa-account-list-sub">按时间倒序</span></div>
+        <div class="fa-section-head"><span class="fa-section-title">今日流水</span>
+          <button class="fa-account-link" type="button"
+            onclick="document.getElementById('account-today-records')?.click()">查看全部</button></div>
         {records_html}
       </section>
       {notice_html}
@@ -573,10 +587,11 @@ def ocr_edit_card(drafts: list, options: dict | None = None, engine: str = "", e
     demo_badge = (
         '<span class="fa-badge is-demo">演示识别 · OCR mock</span>' if engine == "mock" else ""
     )
-    engine_text = f" · 引擎 {escape(engine)}" if engine else ""
+    engine_text = f" · 引擎 {escape(engine)}" if engine and engine != "excel" else ""
+    label = "Excel 草稿" if engine == "excel" else "小票草稿"
     return (
         '<div class="fa-draft fa-ocr-card">'
-        f'<div class="fa-draft-head"><span class="fa-draft-head-title">小票草稿（{len(drafts)} 笔）</span>'
+        f'<div class="fa-draft-head"><span class="fa-draft-head-title">{label}（{len(drafts)} 笔）</span>'
         '<span class="fa-badge is-ok">可逐行修改</span>'
         f"{demo_badge}</div>"
         + "".join(rows)

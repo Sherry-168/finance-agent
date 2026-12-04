@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'frontend'))
-from ui import cards
+from ui import alerts, cards
 from ui.tabs import records_tab
 
 
@@ -70,6 +70,50 @@ def test_new_browser_sessions_do_not_share_conversation(monkeypatch):
     assert first[2] != second[2]
     continued = chat_tab.respond('继续', first[0], first[2], None)
     assert continued[2] == first[2]
+
+
+@pytest.mark.parametrize("category,expected_category", [("餐饮", "餐饮"), (None, "全部"), ("订阅", "订阅")])
+def test_budget_alert_opens_its_own_month(monkeypatch, category, expected_category):
+    import gradio as gr
+
+    item = {
+        "id": 3, "type": "budget_over", "level": "danger",
+        "category": category, "data": {"month": "2028-02"},
+    }
+    assert "查看明细" in alerts.banner_html([item])
+    assert "查看明细" not in alerts.banner_html([{**item, "type": "anomaly"}])
+
+    def fetch(start, end, selected, page, size):
+        assert (start, end, selected, page, size) == (
+            "2028-02-01", "2028-02-29", expected_category, 1, 20,
+        )
+        return {"items": [], "page": 1, "pages": 1, "total": 0}, ""
+
+    monkeypatch.setattr(records_tab, "_fetch", fetch)
+    monkeypatch.setattr(records_tab.api, "list_custom_categories", lambda: ["订阅"])
+    with gr.Blocks():
+        handles = records_tab.build_records_tab()
+    result = handles["open_filtered"](*alerts.budget_records_filter(item), 20)
+    assert result[:2] == ("2028-02-01", "2028-02-29")
+    assert (result[2].get("value") if isinstance(result[2], dict) else result[2]) == expected_category
+    assert result[6] == 1
+    assert len(result) == len(handles["open_filtered_outputs"])
+
+
+def test_compare_shortcut_runs_dining_comparison(monkeypatch):
+    from ui.tabs import chat_tab
+
+    def compare(**kwargs):
+        assert kwargs["category"] == "餐饮"
+        assert kwargs["mode"] == "same_period"
+        assert kwargs["month"] == ""
+        return {"category": "餐饮", "mode": "same_period", "difference": 20}
+
+    monkeypatch.setattr(chat_tab.api, "analysis_compare", compare)
+    result = chat_tab.respond_to_compare_shortcut([], "local-session", None)
+    assert result[0][0]["content"].startswith("本月餐饮比上月多花了多少？")
+    assert "20.00" in result[0][-1]["content"]
+    assert "value" not in result[1]
 
 
 def test_ocr_normalization_preserves_aa_candidates():

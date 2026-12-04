@@ -90,6 +90,15 @@ docker compose up --build
 * **后端健康检查**：http://localhost:8000/api/v1/health
 * **后端接口文档**：http://localhost:8000/docs
 
+### 手机端入口
+
+[电脑版](http://127.0.0.1:7860/) 和 [手机版](http://127.0.0.1:7861/) 共用同一个后端账本。手机端在窄屏使用底部导航，并沿用电脑版的登录、对话记账、导入、类别、预算和统计功能。
+
+- **Docker**：执行 `docker compose --profile mobile up --build`，同时启动后端、电脑版和手机版。
+- **直接运行**：保持原有后端运行，在仓库根目录执行 `python frontend/mobile_app.py`。如果后端地址有变，继续使用 `API_BASE_URL` 指定它。
+
+如需在同一局域网的手机访问，在启动前把 `MOBILE_FRONTEND_HOST`（直接运行）或 `MOBILE_BIND_ADDRESS`（Docker）设为电脑的局域网 IP，再从手机打开该 IP 的 `7861` 端口。两端默认入口均供本机使用，登录和数据模型沿用现有演示账本。
+
 ### 前端页面预览
 
 前端共 5 个 Tab，启动后访问 http://localhost:7860/ 即可切换：

@@ -22,6 +22,7 @@ from config import (
     PAGE_SIZE_CHOICES,
 )
 from ui import cards as c
+from ui.category_editor import build_category_editor
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _SOURCE_LABELS = {"text": "对话", "ocr": "小票", "manual": "手动"}
@@ -349,8 +350,8 @@ def build_records_tab() -> dict:
         start_input = gr.Textbox(label="开始日期", placeholder="2026-11-01", scale=2, elem_classes=["fa-date-input"], elem_id="records-start-input")
         end_input = gr.Textbox(label="结束日期", placeholder="2026-11-30", scale=2, elem_classes=["fa-date-input"], elem_id="records-end-input")
         category_input = gr.Dropdown(
-            label="类别", choices=[_ALL] + CATEGORIES, value=_ALL, scale=2,
-            elem_id="records-category-input",
+            label="类别", choices=[_ALL, *CATEGORIES], value=_ALL, scale=2,
+            filterable=False, interactive=True, elem_id="records-category-input",
         )
         page_size_input = gr.Dropdown(
             label="每页", choices=PAGE_SIZE_CHOICES, value=DEFAULT_PAGE_SIZE, scale=1,
@@ -359,6 +360,8 @@ def build_records_tab() -> dict:
         search_btn = gr.Button("查询", variant="primary", scale=1, elem_id="records-search-btn")
         reset_btn = gr.Button("重置", variant="secondary", scale=1)
         manage_btn = gr.Button("管理", variant="secondary", scale=1, elem_classes=["fa-manage-btn"])
+
+    bind_category_editor = build_category_editor()
 
     table = gr.Dataframe(
         headers=["ID", "消费时间", "金额 (¥)", "类别", "商户", "备注", "来源", "状态"],
@@ -534,8 +537,34 @@ def build_records_tab() -> dict:
         outputs=[action_status, confirm_delete, *list_outputs],
     )
 
-    def initial_load():
-        return _query("", "", _ALL, DEFAULT_PAGE_SIZE, DEFAULT_PAGE)
+    category_outputs = [category_input, category_edit, batch_category]
+
+    def category_choices(custom):
+        choices = [*CATEGORIES, *custom]
+        return (
+            gr.update(choices=[_ALL, *choices]),
+            gr.update(choices=choices),
+            gr.update(choices=[_ALL, *choices]),
+        )
+
+    def refresh_categories():
+        try:
+            return category_choices(api.list_custom_categories())
+        except api.ApiError:
+            return gr.update(), gr.update(), gr.update()
+
+    bind_category_editor(lambda saved: category_choices(saved["items"]), category_outputs)
+
+    filter_inputs = [start_input, end_input, category_input, page_size_input]
+
+    def initial_load(start, end, category, size):
+        return _query(start, end, category, int(size), DEFAULT_PAGE)
+
+    def open_filtered(start, end, category, size):
+        selected = category
+        if category not in [_ALL, *CATEGORIES]:
+            selected = {**refresh_categories()[0], "value": category}
+        return start, end, selected, *initial_load(start, end, category, size), *clear_pick()
 
     return {
         "table": table,
@@ -553,4 +582,9 @@ def build_records_tab() -> dict:
         "batch_panel": batch_panel,
         "initial_load": initial_load,
         "list_outputs": list_outputs,
+        "filter_inputs": filter_inputs,
+        "refresh_categories": refresh_categories,
+        "category_outputs": category_outputs,
+        "open_filtered": open_filtered,
+        "open_filtered_outputs": [*filter_inputs[:3], *list_outputs, *clear_pick_outputs],
     }

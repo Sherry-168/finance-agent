@@ -20,7 +20,6 @@ from app.core.db import get_db
 from app.core.response import ApiError, NOT_FOUND, PARAM_ERROR, ok
 from app.services.draft import build_draft, commit_draft, refresh_notifications
 from db import dao
-from logic.classify import normalize_category
 from logic.money import cents_to_yuan, yuan_to_cents
 
 router = APIRouter(prefix="/records", tags=["records"])
@@ -40,7 +39,7 @@ class RecordCreateRequest(BaseModel):
     """确认入库入参（金额单位：元）。"""
 
     amount: float = Field(..., ge=0.01, le=90_000_000_000_000, allow_inf_nan=False, description="金额（元），统一记正数支出")
-    category: str = Field(..., description="8 类之一，后端负责归一化")
+    category: str = Field(..., description="默认类别或已保存的自定义类别")
     occurred_at: str = Field(..., description="消费时间，YYYY-MM-DD 或 YYYY-MM-DD HH:MM")
     raw_text: str = Field(..., description="用户原始输入 / OCR 原文，用于溯源")
     merchant: str | None = None
@@ -179,7 +178,7 @@ def list_records(
             raise ApiError(PARAM_ERROR, "开始日期格式应为 YYYY-MM-DD")
         if end_exclusive and start >= end_exclusive:
             raise ApiError(PARAM_ERROR, "开始日期不能晚于结束日期")
-    category = normalize_category(category) if category else None
+    category = dao.resolve_record_category(conn, category, user_id=DEFAULT_USER_ID) if category else None
 
     total = dao.count_records(
         conn, start=start, end=end_exclusive, category=category, user_id=DEFAULT_USER_ID
@@ -224,7 +223,7 @@ def update_record(
     if payload.amount is not None:
         updates["amount_cents"] = yuan_to_cents(payload.amount)
     if payload.category is not None:
-        updates["category"] = normalize_category(payload.category)
+        updates["category"] = payload.category
     if payload.merchant is not None:
         updates["merchant"] = payload.merchant
     if payload.occurred_at is not None:

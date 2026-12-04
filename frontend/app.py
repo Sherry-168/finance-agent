@@ -73,7 +73,7 @@ def _safe_load(future, fallback):
         return None, exc.message, "error"
 
 
-def refresh_shell(dismissed):
+def refresh_shell(dismissed, auth=None):
     """首屏与定时刷新的唯一入口：一次并发拉取四块数据，只触发一次刷新。
 
     横幅数据来自 /alerts（落库提醒，带已读状态）；
@@ -143,6 +143,7 @@ def refresh_shell(dismissed):
             notice,
             notice_kind,
             notice_tip,
+            identity=(auth or {}).get("phone") or "",
         ),
     )
 
@@ -266,6 +267,21 @@ BIND_ALERT_CLOSE_JS = """() => {
   });
 }"""
 
+# 横幅会被轮询替换，使用事件委托读取当前点击的提醒。
+BIND_ALERT_DETAILS_JS = """() => {
+  if (document.body.dataset.alertDetailsBound) return;
+  document.body.dataset.alertDetailsBound = '1';
+  document.addEventListener('click', event => {
+    const button = event.target.closest('.fa-banner-details');
+    if (!button) return;
+    const trigger = document.getElementById('alert-details-trigger');
+    if (!trigger) return;
+    trigger.dataset.alertId = button.closest('[data-alert-id]').dataset.alertId;
+    (trigger.querySelector('button') || trigger).click();
+  });
+}"""
+
+
 # 全站通用日期 / 月份滑动选择器：包装已有 gr.Textbox，确定时写回原字符串。
 DATE_PICKER_JS = r"""() => {
   const YEAR_MIN = 2023, YEAR_MAX = 2040;
@@ -291,7 +307,13 @@ DATE_PICKER_JS = r"""() => {
     return { y: now.getFullYear(), m: now.getMonth(), d: now.getDate() };
   }
   function wrap(input, mode) {
-    if (!input || input.dataset.pickerWrapped === '1') return;
+    if (!input) return;
+    if (input.dataset.pickerWrapped === '1') {
+      const value = input.parentElement.querySelector('.fa-date-value');
+      const text = displayValue(input.value || input.placeholder, mode);
+      if (value && value.textContent !== text) value.textContent = text;
+      return;
+    }
     input.dataset.pickerWrapped = '1';
     const label = input.closest('.form, .gr-form') ? '' : (input.previousElementSibling || {}).textContent || '';
     const host = document.createElement('div');
@@ -339,7 +361,6 @@ DATE_PICKER_JS = r"""() => {
     const body = document.createElement('div');
     body.className = 'fa-cal-body';
     pop.appendChild(head); pop.appendChild(body);
-    host.appendChild(pop);
     let view = parseDate(input.value, mode, input.placeholder);
     let selected = parseDate(input.value, mode, input.placeholder);
     function render() {
@@ -402,25 +423,44 @@ DATE_PICKER_JS = r"""() => {
     }
     function close() {
       pop.hidden = true;
+      pop.remove();
       trigger.setAttribute('aria-expanded', 'false');
+      window.removeEventListener('resize', placePopup);
+      window.removeEventListener('scroll', placePopup, true);
     }
-    function open() {
-      const current = parseDate(input.value, mode, input.placeholder);
-      selected = current;
-      view = { ...current };
-      render();
+    function placePopup(event) {
+      if (event?.target instanceof Node && pop.contains(event.target)) return;
+      if (!trigger.getClientRects().length) { close(); return; }
       const r = trigger.getBoundingClientRect();
-      // 月份弹层严格等宽于按钮；日期日历至少 240px，避免 7 列被压扁。
-      const width = mode === 'month' ? r.width : Math.max(240, r.width);
-      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
-      pop.hidden = false;
+      const bounds = trigger.closest('.ledger-main')?.getBoundingClientRect();
+      if (bounds && (r.bottom <= bounds.top || r.top >= bounds.bottom)) { close(); return; }
+      const gutter = 8;
+      const gap = 6;
+      const width = Math.min(window.innerWidth - gutter * 2, mode === 'month' ? r.width : Math.max(240, r.width));
+      const left = Math.max(gutter, Math.min(r.left, window.innerWidth - width - gutter));
+      const below = window.innerHeight - r.bottom - gutter - gap;
+      const above = r.top - gutter - gap;
+      const openAbove = below < pop.scrollHeight && above > below;
+      const maxHeight = Math.max(0, openAbove ? above : below);
       pop.style.setProperty('position', 'fixed', 'important');
       pop.style.setProperty('width', width + 'px', 'important');
+      pop.style.setProperty('min-width', '0', 'important');
       pop.style.setProperty('left', left + 'px', 'important');
-      pop.style.setProperty('top', (r.bottom + 6) + 'px', 'important');
-      pop.style.setProperty('max-height', Math.max(140, window.innerHeight - r.bottom - 14) + 'px', 'important');
+      pop.style.setProperty('top', (openAbove ? r.top - gap - Math.min(pop.scrollHeight + 2, maxHeight) : r.bottom + gap) + 'px', 'important');
+      pop.style.setProperty('max-height', maxHeight + 'px', 'important');
       pop.style.setProperty('overflow-y', 'auto', 'important');
       pop.style.setProperty('z-index', '200', 'important');
+    }
+    function open() {
+      selected = parseDate(input.value, mode, input.placeholder);
+      view = { ...selected };
+      render();
+      // 弹层挂在页面根容器，避开标签页动画及玻璃背景形成的定位上下文。
+      (host.closest('.contain') || document.body).appendChild(pop);
+      pop.hidden = false;
+      placePopup();
+      window.addEventListener('resize', placePopup);
+      window.addEventListener('scroll', placePopup, true);
       trigger.setAttribute('aria-expanded', 'true');
       value.textContent = displayValue(input.value || input.placeholder, mode) || value.textContent;
     }
@@ -437,16 +477,17 @@ DATE_PICKER_JS = r"""() => {
         if (view.m > 11) { view.m = 0; view.y += 1; }
       }
       render();
+      placePopup();
     });
     trigger.addEventListener('click', (e) => {
       e.stopPropagation();
       const isOpen = trigger.getAttribute('aria-expanded') === 'true';
-      document.querySelectorAll('.fa-date-pop').forEach(p => { p.hidden = true; });
-      document.querySelectorAll('.fa-date-trigger').forEach(t => t.setAttribute('aria-expanded', 'false'));
+      document.dispatchEvent(new Event('fa-close-date-picker'));
       if (!isOpen) open();
     });
+    document.addEventListener('fa-close-date-picker', close);
     document.addEventListener('click', (e) => {
-      if (!host.contains(e.target)) close();
+      if (!pop.hidden && !host.contains(e.target) && !pop.contains(e.target)) close();
     });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') close();
@@ -807,6 +848,16 @@ def enter_demo():
     )
 
 
+def exit_account(auth_state):
+    token = (auth_state or {}).get("token")
+    if token:
+        try:
+            api.auth_logout(token)
+        except api.ApiError:
+            pass
+    return gr.update(visible=True), gr.update(visible=False), {}, "", ""
+
+
 def restore_after_splash(auth_state):
     """启动屏结束后恢复有效会话；否则进入登录页。"""
     state = auth_state or {}
@@ -889,30 +940,25 @@ def create_app() -> gr.Blocks:
                     '<div class="fa-sidebar-logo">记</div>'
                     '<div><div class="fa-sidebar-title">记账小助手</div>'
                     '<div class="fa-sidebar-sub">一句话，搞定记账</div></div>'
-                    "</div>"
+                    "</div>",
+                    elem_classes=["fa-sidebar-detail"],
                 )
                 side_budget = gr.HTML(c.sidebar_budget_skeleton(), elem_classes=["fa-side-budget-slot"])
 
-                gr.HTML('<div class="fa-nav-group">账户</div>')
-                nav_account = gr.Button(NAV_ITEMS[0][0], variant="primary", elem_id=NAV_ITEMS[0][1], elem_classes=["fa-sidebar-btn"])
-
-                gr.HTML('<div class="fa-nav-group">记账</div>')
+                gr.HTML('<div class="fa-nav-group">记账</div>', elem_classes=["fa-sidebar-detail", "fa-nav-group-slot"])
                 nav_chat = gr.Button(NAV_ITEMS[1][0], variant="secondary", elem_id=NAV_ITEMS[1][1], elem_classes=["fa-sidebar-btn"])
 
-                gr.HTML('<div class="fa-nav-group">分析</div>')
+                gr.HTML('<div class="fa-nav-group">分析</div>', elem_classes=["fa-sidebar-detail", "fa-nav-group-slot"])
                 nav_stats = gr.Button(NAV_ITEMS[2][0], variant="secondary", elem_id=NAV_ITEMS[2][1], elem_classes=["fa-sidebar-btn"])
 
-                gr.HTML('<div class="fa-nav-group">管理</div>')
+                gr.HTML('<div class="fa-nav-group">管理</div>', elem_classes=["fa-sidebar-detail", "fa-nav-group-slot"])
                 nav_budget = gr.Button(NAV_ITEMS[3][0], variant="secondary", elem_id=NAV_ITEMS[3][1], elem_classes=["fa-sidebar-btn", "fa-nav-badge"])
                 nav_records = gr.Button(NAV_ITEMS[4][0], variant="secondary", elem_id=NAV_ITEMS[4][1], elem_classes=["fa-sidebar-btn"])
                 nav_demo = gr.Button(NAV_ITEMS[5][0], variant="secondary", elem_id=NAV_ITEMS[5][1], elem_classes=["fa-sidebar-btn"])
 
-                gr.HTML(
-                    '<div class="fa-side-account">'
-                    '<div class="fa-account-avatar">A</div>'
-                    '<div><div class="fa-account-name">我的账户</div>'
-                    '<div class="fa-account-sub">管理员 · 演示</div></div>'
-                    "</div>"
+                nav_account = gr.Button(
+                    NAV_ITEMS[0][0], variant="primary", elem_id=NAV_ITEMS[0][1],
+                    elem_classes=["fa-sidebar-btn", "fa-account-nav"],
                 )
 
             # ---------------------------------------------------------- 右侧内容区
@@ -952,6 +998,8 @@ def create_app() -> gr.Blocks:
                 # 单条关闭：隐藏 Textbox 承载 id，隐藏按钮触发事件
                 alert_close_id = gr.Textbox("", visible=False, elem_id="alert-close-id")
                 alert_close_trigger = gr.Button("", visible=False, elem_id="alert-close-trigger")
+                alert_details_id = gr.Textbox("", visible="hidden")
+                alert_details_trigger = gr.Button("", visible="hidden", elem_id="alert-details-trigger")
 
                 with gr.Row(equal_height=True, visible=False, elem_classes=["fa-health-row"]) as health_row:
                     health_html = gr.HTML("")
@@ -1048,8 +1096,12 @@ def create_app() -> gr.Blocks:
             if tab_id == "tab-records":
                 nav_event.then(
                     records_handles["initial_load"],
-                    inputs=None,
+                    inputs=records_handles["filter_inputs"],
                     outputs=records_handles["list_outputs"],
+                ).then(
+                    records_handles["refresh_categories"],
+                    outputs=records_handles["category_outputs"],
+                    show_progress="hidden",
                 )
             elif tab_id == "tab-stats":
                 nav_event.then(
@@ -1061,7 +1113,7 @@ def create_app() -> gr.Blocks:
             elif tab_id == "tab-budget":
                 nav_event.then(
                     budget_handles["initial_load"],
-                    inputs=None,
+                    inputs=[budget_handles["month_input"]],
                     outputs=budget_handles["initial_outputs"],
                 )
             nav_buttons[index].click(
@@ -1082,11 +1134,62 @@ def create_app() -> gr.Blocks:
             outputs=[banner, dismissed_state, goto_budget_btn, dismiss_btn, alert_badge_btn],
         )
 
+        alert_details_outputs = [*view_outputs, *records_handles["open_filtered_outputs"]]
+
+        def open_alert_details(alert_id, items, size):
+            target = next(
+                (item for item in (items or []) if str(item.get("id")) == alert_id), None,
+            )
+            filters = alerts.budget_records_filter(target) if target else None
+            if filters is None:
+                return [gr.update() for _ in alert_details_outputs]
+            return [
+                *select_view("tab-records"),
+                *records_handles["open_filtered"](*filters, size),
+            ]
+
+        alert_details_trigger.click(
+            open_alert_details,
+            inputs=[alert_details_id, alerts_state, records_handles["page_size_input"]],
+            outputs=alert_details_outputs,
+            js="(_, items, size) => [document.getElementById('alert-details-trigger').dataset.alertId, items, size]",
+            show_progress="hidden",
+        ).then(
+            fn=None, inputs=None, outputs=None, js=nav_a11y_js("sidebar-records"),
+        ).then(fn=None, inputs=None, outputs=None, js=DATE_PICKER_JS)
+
+        def open_today_records(size):
+            today = date.today().isoformat()
+            return [*select_view("tab-records"), *records_handles["open_filtered"](today, today, "全部", size)]
+
+        account_handles["today_records"].click(
+            open_today_records,
+            inputs=records_handles["page_size_input"],
+            outputs=alert_details_outputs,
+            show_progress="hidden",
+        ).then(
+            fn=None, inputs=None, outputs=None, js=nav_a11y_js("sidebar-records"),
+        ).then(
+            records_handles["refresh_categories"],
+            outputs=records_handles["category_outputs"],
+            show_progress="hidden",
+        ).then(fn=None, inputs=None, outputs=None, js=DATE_PICKER_JS)
+        account_handles["logout"].click(
+            exit_account,
+            inputs=auth_state,
+            outputs=[login_view, app_shell, auth_state, code_input, login_notice],
+            show_progress="hidden",
+        )
+
         # ---------------------------------------------------------- 页签自动加载
         records_tab_item.select(
             records_handles["initial_load"],
-            inputs=None,
+            inputs=records_handles["filter_inputs"],
             outputs=records_handles["list_outputs"],
+        ).then(
+            records_handles["refresh_categories"],
+            outputs=records_handles["category_outputs"],
+            show_progress="hidden",
         )
         stats_tab_item.select(
             stats_handles["initial_load"],
@@ -1096,12 +1199,12 @@ def create_app() -> gr.Blocks:
         )
         budget_tab_item.select(
             budget_handles["initial_load"],
-            inputs=None,
+            inputs=[budget_handles["month_input"]],
             outputs=budget_handles["initial_outputs"],
         )
 
         # ---------------------------------------------------------- 数据刷新
-        banner_inputs = [dismissed_state]
+        banner_inputs = [dismissed_state, auth_state]
         shell_outputs = [
             banner,
             alerts_state,
@@ -1117,7 +1220,7 @@ def create_app() -> gr.Blocks:
             """启动屏 / 登录页不请求业务数据，进入应用后才刷新。"""
             if not (auth or {}).get("authenticated"):
                 return [gr.update() for _ in shell_outputs]
-            return refresh_shell(dismissed)
+            return refresh_shell(dismissed, auth)
 
         account_tab_item.select(
             refresh_shell, inputs=banner_inputs, outputs=shell_outputs, show_progress="hidden"
@@ -1178,6 +1281,10 @@ def create_app() -> gr.Blocks:
         demo.load(
             fn=None, inputs=None, outputs=None,
             js=BIND_ALERT_CLOSE_JS, show_progress="hidden",
+        )
+        demo.load(
+            fn=None, inputs=None, outputs=None,
+            js=BIND_ALERT_DETAILS_JS, show_progress="hidden",
         )
         demo.load(
             fn=None, inputs=None, outputs=None,

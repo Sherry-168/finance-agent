@@ -65,6 +65,29 @@ def list_categories(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     ]
 
 
+def list_custom_categories(conn: sqlite3.Connection, *, user_id: str) -> list[str]:
+    rows = conn.execute(
+        "SELECT name FROM custom_categories WHERE user_id = ? ORDER BY name", (user_id,)
+    )
+    return [row["name"] for row in rows]
+
+
+def add_custom_category(conn: sqlite3.Connection, name: str, *, user_id: str) -> None:
+    with conn:
+        conn.execute(
+            "INSERT INTO custom_categories (user_id, name) VALUES (?, ?) ON CONFLICT DO NOTHING",
+            (user_id, name),
+        )
+
+
+def resolve_record_category(conn: sqlite3.Connection, name: str | None, *, user_id: str) -> str:
+    name = (name or "").strip()
+    category = normalize_category(name)
+    if category == "其他" and name != category and name in list_custom_categories(conn, user_id=user_id):
+        return name
+    return category
+
+
 def _now() -> str:
     import datetime
     return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -165,7 +188,7 @@ def update_record(
     allowed = {"amount_cents", "category", "merchant", "occurred_at", "note", "confirmed"}
     updates = {k: v for k, v in fields.items() if k in allowed}
     if "category" in updates:
-        updates["category"] = normalize_category(updates["category"])
+        updates["category"] = resolve_record_category(conn, updates["category"], user_id=user_id)
     if not updates:
         return
     sets = ", ".join(f"{k} = ?" for k in updates)

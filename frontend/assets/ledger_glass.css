@@ -675,6 +675,10 @@ footer {
     box-shadow: var(--fa-shadow);
 }
 
+.fa-toolbar.fa-demo-actions {
+    padding-inline-start: clamp(8px, 1.25vw, 16px) !important;
+}
+
 .fa-demo-title {
     font-size: 15px;
     font-weight: 700;
@@ -1180,16 +1184,6 @@ button.fa-attach-item::before {
     background-position: center;
     background-size: 17px 17px;
     background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%236c807c'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M6%203h8l4%204v14H6z'/%3E%3Cpath%20d='M14%203v4h4M9%2012h6M9%2016h6'/%3E%3C/svg%3E");
-}
-
-button.fa-attach-item::after {
-    content: "占位";
-    margin-left: auto;
-    font-size: 10px;
-    color: var(--fa-muted);
-    background: #f1f3f5;
-    border-radius: 999px;
-    padding: 2px 7px;
 }
 
 button.fa-item-excel::before {
@@ -2610,6 +2604,21 @@ button[aria-busy="true"]::after {
 .fa-banner-actions{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:5px}
 .fa-banner .fa-mini-btn,.fa-banner .fa-icon-btn{padding:3px 7px;border:1px solid currentColor;background:transparent;color:inherit;font-family:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
 .fa-banner .fa-icon-btn{width:20px;height:20px;display:grid;place-items:center;line-height:1}
+#view-banner-slot .fa-banner:has(.fa-banner-details){
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr);
+    padding:5px 9px!important;
+}
+.fa-banner:has(.fa-banner-details) .fa-banner-actions{
+    position:static;
+    transform:none;
+    grid-column:2;
+    flex-wrap:wrap;
+}
+.fa-banner:has(.fa-banner-details) .fa-banner-title{
+    white-space:normal;
+    overflow-wrap:anywhere;
+}
 .fa-banner-notice-text{font-size:11px;opacity:.85}
 .fa-banner-notice{padding:4px 8px;border:1px dashed var(--fa-border);background:var(--fa-surface);font-size:11px;color:var(--fa-muted)}
 
@@ -6563,6 +6572,21 @@ body{
 }
 .fa-account-greeting b{font-size:21px;font-weight:650;line-height:1.45;color:#4C3B7A}
 .fa-account-greeting span{flex:0 0 auto;color:#9A8FAF;font-size:12px;white-space:nowrap}
+.fa-account-identity{
+    display:flex;align-items:center;gap:10px;margin:4px 0 14px;min-width:0;
+}
+.fa-account-avatar{
+    display:grid;place-items:center;flex:0 0 36px;height:36px;border-radius:50%;
+    background:#E9DDFB;color:#534083;font-size:15px;
+}
+.fa-account-identity b{overflow-wrap:anywhere}
+.fa-account-identity .fa-account-link{margin-inline-start:auto}
+.fa-account-link{
+    background:transparent;border:0;color:#684EB2;cursor:pointer;
+    font:inherit;font-size:12px;font-weight:650;min-height:30px;padding:3px 8px;
+}
+.fa-account-link:hover{text-decoration:underline}
+.fa-account-metrics .fa-account-link{padding-inline:0;align-self:flex-start}
 .fa-account-hero{
     position:relative;display:flex;flex-direction:column;justify-content:center;
     min-height:196px;padding:30px 200px 30px 38px;box-sizing:border-box;
@@ -6708,7 +6732,7 @@ body{
     .fa-account-hero{padding-right:86px}
     .fa-account-mascot.fa-account-mascot{top:112px!important;right:12px!important;width:72px!important;max-width:72px!important;height:72px!important}
     .fa-account-metrics{grid-template-columns:1fr}
-    .fa-account-metrics>div{flex-direction:row;align-items:center;justify-content:space-between}
+    .fa-account-metrics>div{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap}
 }
 @media (prefers-reduced-motion:reduce){
     .fa-splash-content.fa-splash-content,.fa-login-card.fa-login-card{animation:none!important}
@@ -6839,6 +6863,32 @@ body{
 .fa-records-filter .fa-date-picker > .fa-date-trigger{
     padding:0 12px!important;
 }
+.ledger-stats #stats-month-input .fa-date-trigger{
+    justify-content:flex-start!important;
+    padding-inline:10px 24px!important;
+}
+.ledger-stats #stats-month-input .fa-date-trigger .fa-date-value{
+    display:block!important;
+    width:100%!important;
+    padding:0!important;
+    text-align:start!important;
+    text-overflow:clip!important;
+}
+.ledger-stats #stats-month-input .fa-date-chevron{
+    position:absolute!important;
+    inset-inline-end:10px!important;
+}
+@media (max-width:420px){
+    .ledger-stats .fa-stats-toolbar #stats-month-input{
+        grid-column:1 / -1!important;
+    }
+    .ledger-stats #stats-month-input .fa-date-trigger{
+        padding-inline:6px 20px!important;
+    }
+    .ledger-stats #stats-month-input .fa-date-chevron{
+        inset-inline-end:5px!important;
+    }
+}
 
 /* --- 2. 聊天气泡：头像贴底对齐，气泡收窄更透气 --- */
 .fa-chat .message-row{
@@ -6847,6 +6897,7 @@ body{
 .fa-chat .message-row .avatar-container{
     align-self:flex-end!important;
     margin-bottom:3px!important;
+    margin-inline-end:clamp(6px,1vw,12px)!important;
 }
 .fa-chat .message-buttons-left{
     align-self:flex-end!important;
@@ -6973,5 +7024,289 @@ body{
         width:min(272px,calc(100vw - 32px))!important;
         min-width:0!important;
         max-width:calc(100vw - 32px)!important;
+    }
+}
+
+/* 由外层内容区承担页面滚动，标签页按内容撑开。 */
+.ledger-shell .ledger-main .fa-main-tabs.fa-main-tabs{
+    flex:1 0 auto!important;
+    min-height:0!important;
+    height:auto!important;
+    overflow:visible!important;
+}
+.ledger-shell .ledger-main .fa-main-tabs .tabitem,
+.ledger-shell .ledger-main .fa-main-tabs .tabitem > .column{
+    height:auto!important;
+    min-height:0!important;
+    overflow:visible!important;
+}
+.ledger-shell .ledger-main .fa-main-tabs .tabitem > .column{
+    flex:1 0 auto!important;
+    flex-wrap:nowrap!important;
+}
+.ledger-shell .ledger-main.ledger-main{
+    overflow-y:auto!important;
+    scrollbar-gutter:stable;
+}
+.ledger-shell .ledger-console.ledger-console{
+    --ledger-chat-columns:minmax(0,1fr) minmax(250px,34%);
+    display:grid!important;
+    grid-template-columns:var(--ledger-chat-columns)!important;
+    align-items:start!important;
+    gap:clamp(6px,1vw,14px)!important;
+    flex:0 0 auto!important;
+    height:auto!important;
+    min-height:0!important;
+    overflow:visible!important;
+}
+.ledger-shell .ledger-center.ledger-center,
+.ledger-shell .ledger-draft.ledger-draft{
+    width:auto!important;
+    min-width:0!important;
+    max-width:none!important;
+    height:auto!important;
+    min-height:0!important;
+    overflow:visible!important;
+}
+.ledger-shell .ledger-center.ledger-center{
+    display:flex!important;
+    flex-flow:column nowrap!important;
+    gap:8px!important;
+}
+.ledger-shell .ledger-center.ledger-center .fa-chat.fa-chat{
+    --ledger-chat-height:clamp(150px,calc(100vh - 400px),620px);
+    flex:0 0 auto!important;
+    height:var(--ledger-chat-height)!important;
+    min-height:0!important;
+    max-height:none!important;
+}
+@supports (height:100dvh){
+    .ledger-shell .ledger-center.ledger-center .fa-chat.fa-chat{
+        --ledger-chat-height:clamp(150px,calc(100dvh - 400px),620px);
+    }
+}
+.ledger-shell .ledger-center.ledger-center .fa-composer-wrap.fa-composer-wrap{
+    width:auto!important;
+    min-width:0!important;
+    margin-inline:0!important;
+}
+.ledger-shell .ledger-center .fa-composer-input{
+    flex:1 1 0!important;
+    min-width:0!important;
+}
+
+/* 日期和下拉框共用响应式网格，按钮在可用空间不足时另起一行。 */
+.ledger-shell .ledger-records .fa-records-filter.fa-records-filter{
+    display:flex!important;
+    flex-wrap:wrap!important;
+    align-items:end!important;
+    gap:10px!important;
+}
+.ledger-shell .ledger-records .fa-records-filter.fa-records-filter > .form{
+    flex:1 1 34rem!important;
+    display:grid!important;
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))!important;
+    width:auto!important;
+    min-width:0!important;
+    gap:10px!important;
+}
+.ledger-shell .ledger-records .fa-records-filter :is(#records-start-input,#records-end-input){
+    width:100%!important;
+    min-width:0!important;
+    max-width:none!important;
+}
+.ledger-shell .ledger-records .fa-records-filter > button{
+    flex:0 1 auto!important;
+}
+
+/* 附件入口共享按钮尺寸、描边和图标位置。 */
+.ledger-center .fa-attach-list button.fa-attach-item{
+    box-sizing:border-box!important;
+    width:100%!important;
+    min-height:46px!important;
+    padding:6px 10px!important;
+    border:1px solid #DED5F0!important;
+    border-radius:999px!important;
+    background:#fff!important;
+    color:#624E96!important;
+    font-weight:600!important;
+    cursor:pointer!important;
+}
+.ledger-center .fa-attach-list button.fa-attach-item:hover{
+    background:#F7F2FF!important;
+    border-color:#C4ADE5!important;
+}
+.ledger-center .fa-attach-list button.fa-attach-item::before{
+    background-color:#F0EBFC;
+}
+.ledger-center .fa-attach-list button:is(.fa-item-photo,.fa-item-album)::before{
+    background-image:none;
+    background-color:#967EDF;
+    mask:var(--fa-attachment-icon) center / 17px 17px no-repeat;
+}
+
+/* 自定义类别按钮与展开后的输入和操作共用一行。 */
+.fa-custom-category-tools{
+    align-items:center!important;
+    gap:8px!important;
+}
+.fa-custom-category-tools > .fa-custom-category-form:not(.hide){
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) auto auto;
+    align-items:center!important;
+    flex:0 1 430px!important;
+    min-width:min(100%,240px)!important;
+    max-width:100%;
+    width:auto!important;
+    gap:8px!important;
+}
+.fa-custom-category-form > .form,
+.fa-custom-category-form > .form > .block{
+    min-width:0!important;
+    width:100%!important;
+}
+.fa-custom-category-tools :is(button,textarea,input){
+    min-height:36px!important;
+    box-sizing:border-box;
+}
+.fa-custom-category-tools button{
+    white-space:nowrap;
+}
+
+/* 历史类别菜单以输入框外框为坐标，保留键盘操作。 */
+.ledger-shell .ledger-records .fa-records-filter :is(#records-category-input,#records-page-size-input){
+    position:relative!important;
+    display:block!important;
+    overflow:visible!important;
+}
+.ledger-shell .ledger-records .fa-records-filter :is(#records-category-input,#records-page-size-input):focus-within{
+    z-index:20;
+}
+.ledger-shell .ledger-records .fa-records-filter :is(#records-category-input,#records-page-size-input) :is(.container,.container > .wrap){
+    width:100%!important;
+    overflow:visible!important;
+}
+.ledger-shell .ledger-records .fa-records-filter :is(#records-category-input,#records-page-size-input) .container > .wrap{
+    position:relative!important;
+}
+.ledger-shell .ledger-records .fa-records-filter #records-category-input :is(.wrap-inner,.secondary-wrap){
+    min-width:0!important;
+    padding:0!important;
+}
+.ledger-shell .ledger-records .fa-records-filter #records-category-input input[role="combobox"]{
+    box-sizing:border-box;
+    width:100%!important;
+    height:100%!important;
+    margin:0!important;
+    padding:0 26px 0 9px!important;
+    outline:0!important;
+    cursor:pointer;
+    text-overflow:ellipsis;
+}
+.ledger-shell .ledger-records .fa-records-filter #records-category-input .icon-wrap{
+    right:7px!important;
+    pointer-events:none;
+}
+.ledger-shell .ledger-records .fa-records-filter #records-category-input .options{
+    min-width:clamp(120px,15vw,165px)!important;
+}
+.ledger-shell .ledger-records .fa-records-filter #records-category-input .options .option-list{
+    max-height:min(250px,42vh)!important;
+    overflow-y:auto!important;
+    scrollbar-gutter:stable;
+}
+.ledger-shell .ledger-records .fa-records-filter :is(#records-category-input,#records-page-size-input) .options{
+    position:absolute!important;
+    inset:calc(100% + 5px) 0 auto!important;
+    min-width:100%!important;
+    width:100%!important;
+    transform:none!important;
+    z-index:21!important;
+}
+
+.ledger-shell .ledger-side .fa-sidebar-btn.fa-sidebar-btn{
+    justify-content:center!important;
+    gap:8px!important;
+    border:0!important;
+    transform:none!important;
+}
+.ledger-shell .ledger-side .fa-sidebar-btn.fa-sidebar-btn::before{
+    margin:0!important;
+}
+.ledger-shell .ledger-side .fa-sidebar-btn.fa-sidebar-btn::after{
+    display:none!important;
+}
+.ledger-shell .ledger-side .fa-sidebar-btn.fa-sidebar-btn.primary{
+    background:#ECECF1!important;
+    color:#17171C!important;
+    box-shadow:none!important;
+}
+.ledger-shell .ledger-side .fa-account-nav.fa-account-nav{
+    margin-block-start:auto!important;
+}
+
+.ledger-shell .ledger-side .fa-nav-group-slot{
+    flex:0 0 auto!important;
+    min-height:0!important;
+}
+.ledger-shell .ledger-side .fa-nav-group-slot .fa-nav-group{
+    min-height:0!important;
+    margin:0!important;
+    padding:3px 8px!important;
+    line-height:1.25!important;
+}
+@media (max-height:740px){
+    .ledger-shell .ledger-side .fa-nav-group-slot,
+    .ledger-shell .ledger-side .fa-side-budget-slot{
+        display:none!important;
+    }
+}
+@media (max-width:900px){
+    .ledger-shell .ledger-side.ledger-side{
+        flex-flow:column nowrap!important;
+        justify-content:flex-start!important;
+        gap:6px!important;
+        padding:10px 8px!important;
+    }
+    .ledger-shell .ledger-side .fa-sidebar-detail,
+    .ledger-shell .ledger-side .fa-side-budget-slot{
+        display:none!important;
+    }
+    .ledger-shell .ledger-side .fa-sidebar-btn.fa-sidebar-btn{
+        flex:0 0 auto!important;
+        margin:0!important;
+        gap:0!important;
+    }
+    .ledger-shell .ledger-console.ledger-console{
+        --ledger-chat-columns:minmax(0,1fr);
+    }
+}
+@media (max-width:520px){
+    .ledger-shell.ledger-shell{
+        flex-direction:column!important;
+        gap:8px!important;
+    }
+    .ledger-shell .ledger-side.ledger-side{
+        display:grid!important;
+        grid-template-columns:repeat(6,minmax(0,1fr));
+        flex:0 0 auto!important;
+        width:100%!important;
+        min-width:0!important;
+        max-width:none!important;
+        height:auto!important;
+        gap:4px!important;
+        padding:4px!important;
+        overflow:visible!important;
+    }
+    .ledger-shell .ledger-side .fa-sidebar-btn.fa-sidebar-btn{
+        width:100%!important;
+        min-width:0!important;
+    }
+    .ledger-shell .ledger-side .fa-account-nav.fa-account-nav{
+        margin-block-start:0!important;
+    }
+    .ledger-shell .ledger-main.ledger-main{
+        height:auto!important;
+        width:100%!important;
     }
 }

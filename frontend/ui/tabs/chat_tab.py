@@ -14,6 +14,7 @@ import re
 import math
 import uuid
 from copy import deepcopy
+from html import escape
 from pathlib import Path
 
 import gradio as gr
@@ -56,6 +57,7 @@ _CATEGORY_ALIAS = {
     "教育": "教育", "学习": "教育", "培训": "教育",
 }
 _ALL = "全部"
+_COMPARE_QUESTION = "本月餐饮比上月多花了多少？"
 _OCR_HEADERS = ["草稿 ID", "金额 (¥)", "商户", "消费时间", "类别", "状态", "流水号"]
 
 
@@ -295,32 +297,33 @@ def _run_analysis(text: str, session_id: str, analysis_state: dict) -> tuple[dic
         return None, exc.message
 
 
-def _recognize_core(file_path, history: list) -> tuple:
-    """上传小票 → 多笔可编辑草稿。返回页面层需要的完整状态。"""
+def _recognize_core(file_path, history: list, *, excel=False) -> tuple:
+    """预览小票或 Excel，返回共享的逐行确认状态。"""
     history = list(history or [])
+    label = "Excel 导入" if excel else "小票识别"
     empty = (
-        history, [], "", c.tip("请先选择一张小票图片。", kind="warn"),
+        history, [], "", c.tip("请先选择要导入的 Excel 文件。" if excel else "请先选择一张小票图片。", kind="warn"),
         gr.update(choices=[], value=[]), gr.update(visible=False), [], [], {},
         gr.update(choices=[], value=None, visible=False), "", gr.update(visible=False),
     )
     if not file_path:
         return empty
 
-    history = _append(history, "user", f"[小票] {os.path.basename(file_path)}")
+    history = _append(history, "user", f"[{label}] {os.path.basename(file_path)}")
     try:
-        result = api.ocr_receipt(file_path)
+        result = api.preview_excel(file_path) if excel else api.ocr_receipt(file_path)
         notice = ""
     except api.ApiError as exc:
         # 演示模式下，OCR 引擎未配置（2002）也降级到固定响应，便于逐行编辑自测；
         # 生产模式保持真实错误提示，不掩盖后端问题，也不影响其他接口的 2002 语义。
         ocr_unavailable = MOCK_FALLBACK and exc.code == 2002
-        if api.should_fallback(exc) or ocr_unavailable:
+        if not excel and (api.should_fallback(exc) or ocr_unavailable):
             result = mock.ocr_receipt()
             notice = mock.NOTICE
         else:
-            history = _append(history, "assistant", f"小票识别失败：{exc.message}")
+            history = _append(history, "assistant", f"{label}失败：{exc.message}")
             return (
-                history, [], "", c.tip(f"小票识别失败：{exc.message}", kind="error"),
+                history, [], "", c.tip(f"{label}失败：{escape(exc.message)}", kind="error"),
                 gr.update(choices=[], value=[]), gr.update(visible=False), [], [], {},
                 gr.update(choices=[], value=None, visible=False), "", gr.update(visible=False),
             )
@@ -341,7 +344,7 @@ def _recognize_core(file_path, history: list) -> tuple:
     card = c.ocr_edit_card(drafts, options, result.get("ocr_engine") or "", edits)
     if notice:
         card += c.tip(notice, kind="warn")
-    history = _append(history, "assistant", f"识别到 {len(drafts)} 笔草稿，可先在右侧逐行修改，再勾选入库。")
+    history = _append(history, "assistant", f"{label}生成了 {len(drafts)} 笔草稿，可先逐行修改，再勾选入库。")
     return (
         history, drafts, result.get("raw_text") or "", card,
         gr.update(choices=choices, value=choices), gr.update(visible=True),
@@ -362,7 +365,11 @@ def recognize_receipt_ui(file_path, history: list):
     return _recognize_core(file_path, history)
 
 
-def _submit_ocr(selected, drafts, raw_text, history, edits, rows=None, retry=False):
+def preview_excel_ui(file_path, history: list):
+    return _recognize_core(file_path, history, excel=True)
+
+
+def _submit_ocr(selected, drafts, raw_text, history, edits, rows=None, retry=False, *, excel=False):
     """逐条入库核心：按草稿 ID 保存编辑值与状态，失败行可单独重试。"""
     history = list(history or [])
     drafts = drafts or []
@@ -422,12 +429,12 @@ def _submit_ocr(selected, drafts, raw_text, history, edits, rows=None, retry=Fal
             "occurred_at": occurred_at,
             "note": fields.get("note") or None,
             "raw_text": raw_text or f"小票：{fields.get('merchant') or fields.get('category') or ''}",
-            "source": "ocr",
+            "source": "manual" if excel else "ocr",
         }
         try:
             result = api.create_record(payload)
         except api.ApiError as exc:
-            if api.should_fallback(exc):
+            if not excel and api.should_fallback(exc):
                 result = mock.create_record(payload)
                 notices.append(mock.NOTICE)
             else:
@@ -439,7 +446,8 @@ def _submit_ocr(selected, drafts, raw_text, history, edits, rows=None, retry=Fal
         saved.append(record_id)
 
     if saved:
-        history = _append(history, "assistant", f"小票已入库 {len(saved)} 笔（流水号：{'、'.join(saved)}）。")
+        label = "Excel" if excel else "小票"
+        history = _append(history, "assistant", f"{label}已入库 {len(saved)} 笔（流水号：{'、'.join(saved)}）。")
     if failed:
         history = _append(history, "assistant", "以下条目未入库：" + "；".join(failed) + "。可点「重试失败项」只提交这些行。")
     if notices:
@@ -461,7 +469,7 @@ def confirm_ocr(selected, drafts: list, raw_text: str, history: list):
 def submit_ocr_rows(selected, drafts, raw_text, history, edits, rows, engine="", retry=False):
     """页面入口：读取可编辑表格，逐条提交并回写锁定状态。"""
     history, edits, saved, failed, notices = _submit_ocr(
-        selected, drafts, raw_text, history, edits, rows, retry
+        selected, drafts, raw_text, history, edits, rows, retry, excel=engine == "excel"
     )
     options = _ocr_options(drafts or [])
     labels = []
@@ -939,6 +947,12 @@ def reset_full():
     )
 
 
+def respond_to_compare_shortcut(history, session_id, draft):
+    """Compare the current month to the same period last month without touching the composer."""
+    result = respond(_COMPARE_QUESTION, history, session_id, draft)
+    return result[0], gr.update(), *result[2:]
+
+
 # 分析流水 → 明细页：只设置筛选条件并触发已有「查询」按钮，不新增后端接口。
 OPEN_ANALYSIS_RECORD_JS = r"""() => {
   const input = document.getElementById('analysis-record-id');
@@ -1009,6 +1023,9 @@ def build_chat_tab() -> dict:
                     example_buttons.append(
                         gr.Button(example, elem_classes=["fa-example-chip"], scale=0)
                     )
+                compare_btn = gr.Button(
+                    _COMPARE_QUESTION, elem_classes=["fa-example-chip"], scale=0,
+                )
 
             # 底部输入栏：＋ 展开附件面板 / 文本输入 / 语音输入占位 / 发送。
             # 图标统一用 CSS 数据 URI 绘制（见 style.css），避免系统字体把 ＋/➤/▣
@@ -1062,26 +1079,26 @@ def build_chat_tab() -> dict:
                 with gr.Group(visible=False, elem_classes=["fa-attach-panel"]) as ocr_menu:
                     gr.HTML('<div class="fa-attach-title">添加内容</div>')
                     with gr.Column(elem_classes=["fa-attach-list"]):
-                        photo_file = gr.File(
+                        photo_file = gr.UploadButton(
                             label="拍照识别",
                             file_types=["image"],
                             interactive=True,
                             elem_classes=["fa-attach-item", "fa-item-photo"],
                         )
-                        album_file = gr.File(
+                        album_file = gr.UploadButton(
                             label="相册识别",
                             file_types=["image"],
                             interactive=True,
                             elem_classes=["fa-attach-item", "fa-item-album"],
                         )
-                        gr.Button(
-                            "Excel 导入",
-                            interactive=False,
+                        excel_file = gr.UploadButton(
+                            label="Excel 导入",
+                            file_types=[".xlsx"],
                             elem_classes=["fa-attach-item", "fa-item-excel"],
                         )
                     with gr.Row(elem_classes=["fa-attach-foot"]):
                         gr.HTML(
-                            '<span class="fa-attach-note">Excel 导入为占位入口，暂未开放</span>'
+                            '<span class="fa-attach-note">.xlsx 首张表。首行填写日期、金额，可加类别、商户、备注。</span>'
                         )
                         clear_btn = gr.Button(
                             "清空对话与草稿",
@@ -1111,7 +1128,7 @@ def build_chat_tab() -> dict:
                     discard_btn = gr.Button("放弃草稿", variant="stop", scale=1)
 
             with gr.Group(visible=False) as ocr_panel:
-                gr.HTML(c.section_head("小票草稿", "可逐行修改后勾选入库"))
+                gr.HTML(c.section_head("附件草稿", "可逐行修改后勾选入库"))
                 ocr_count = gr.HTML("")  # P2-1：动态计数「共 X 笔，已选 Y 笔」
                 ocr_info = gr.HTML(c.empty_state("尚未识别小票", "上传图片后将自动识别。"))
                 ocr_choices = gr.CheckboxGroup(
@@ -1142,7 +1159,7 @@ def build_chat_tab() -> dict:
                         "重试失败项", variant="secondary", scale=1,
                         visible=False, elem_id="ocr-retry-btn",
                     )
-                    ocr_discard_btn = gr.Button("放弃小票草稿", variant="stop", scale=1)
+                    ocr_discard_btn = gr.Button("放弃附件草稿", variant="stop", scale=1)
 
             with gr.Group(visible=False, elem_classes=["fa-analysis-panel"]) as analysis_panel:
                 gr.HTML(c.section_head("消费差异分析", "同期 / 整月可切换"))
@@ -1199,6 +1216,11 @@ def build_chat_tab() -> dict:
     ]
     send_btn.click(respond, inputs=respond_inputs, outputs=respond_outputs)
     text_input.submit(respond, inputs=respond_inputs, outputs=respond_outputs)
+    compare_btn.click(
+        respond_to_compare_shortcut,
+        inputs=[chatbot, session_state, draft_state],
+        outputs=respond_outputs,
+    )
 
     confirm_event = confirm_btn.click(
         confirm_record,
@@ -1213,8 +1235,9 @@ def build_chat_tab() -> dict:
         ocr_amount_option, ocr_retry_btn,
     ]
     ocr_event_outputs = [chatbot, *ocr_outputs]
-    photo_file.change(recognize_receipt_ui, inputs=[photo_file, chatbot], outputs=ocr_event_outputs)
-    album_file.change(recognize_receipt_ui, inputs=[album_file, chatbot], outputs=ocr_event_outputs)
+    photo_file.upload(recognize_receipt_ui, inputs=[photo_file, chatbot], outputs=ocr_event_outputs)
+    album_file.upload(recognize_receipt_ui, inputs=[album_file, chatbot], outputs=ocr_event_outputs)
+    excel_file.upload(preview_excel_ui, inputs=[excel_file, chatbot], outputs=ocr_event_outputs)
     menu_inputs = [ocr_menu_state, ocr_menu_mode]
     menu_outputs = [voice_menu, ocr_menu, ocr_menu_mode, ocr_menu_state]
     voice_btn.click(open_attach_menu, inputs=menu_inputs, outputs=menu_outputs)

@@ -17,6 +17,7 @@ import api
 import mock
 from config import CATEGORIES, TOTAL_BUDGET_LABEL
 from ui import cards as c
+from ui.category_editor import build_category_editor
 
 _MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
@@ -103,28 +104,23 @@ def save_and_refresh(month, category, amount):
     return status, progress, listing
 
 
-def _category_choices() -> list[str]:
-    """GET /categories：优先取后端枚举；未连通时用本地 8 类兜底。"""
-    try:
-        cats = api.list_categories()
-        return cats if cats else list(CATEGORIES)
-    except api.ApiError:
-        return list(CATEGORIES)
+def _budget_dimensions(custom):
+    return [TOTAL_BUDGET_LABEL, *CATEGORIES, *custom]
 
 
 def build_budget_tab() -> dict:
     today = date.today().strftime("%Y-%m")
-    categories = _category_choices()
     with gr.Row(equal_height=False):
         with gr.Column(scale=2, elem_classes=["fa-panel"]):
             gr.HTML(c.section_head("设定月度预算", "类别预算与总额预算双维度"))
             month_input = gr.Textbox(label="月份", value=today, placeholder="2026-11", elem_classes=["fa-month-input"], elem_id="budget-month-input")
             category_input = gr.Dropdown(
                 label="预算维度",
-                choices=[TOTAL_BUDGET_LABEL] + categories,
+                choices=_budget_dimensions([]),
                 value=TOTAL_BUDGET_LABEL,
                 elem_id="budget-category-input",
             )
+            bind_category_editor = build_category_editor()
             amount_input = gr.Number(label="预算金额 (¥)", minimum=0.01, precision=2)
             with gr.Row(elem_classes=["fa-toolbar"]):
                 save_btn = gr.Button("保存预算", variant="primary")
@@ -158,8 +154,19 @@ def build_budget_tab() -> dict:
         load_budget_data, inputs=[month_input], outputs=[progress_area, budget_list_area]
     )
 
-    def initial_load():
-        return load_budget_data(today)
+    def refresh_categories():
+        try:
+            return gr.update(choices=_budget_dimensions(api.list_custom_categories()))
+        except api.ApiError:
+            return gr.update()
+
+    bind_category_editor(
+        lambda saved: (gr.update(choices=_budget_dimensions(saved["items"]), value=saved["name"]),),
+        [category_input],
+    )
+
+    def initial_load(month):
+        return *load_budget_data(month), refresh_categories()
 
     return {
         "month_input": month_input,
@@ -173,5 +180,5 @@ def build_budget_tab() -> dict:
         "budget_list_area": budget_list_area,
         "status_area": status_area,
         "initial_load": initial_load,
-        "initial_outputs": [progress_area, budget_list_area],
+        "initial_outputs": [progress_area, budget_list_area, category_input],
     }

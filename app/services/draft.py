@@ -25,7 +25,7 @@ import datetime as dt
 import uuid
 from typing import Any
 
-from app.adapters.parser import parse_text
+from app.adapters.parser import dotted_date_reply, parse_text
 from app.core.config import DEFAULT_USER_ID
 from db import dao
 
@@ -35,7 +35,7 @@ REQUIRED_FIELDS = ("amount", "category", "occurred_at")
 # 反问文案按「最缺的那个」优先问，与前端确认卡的渲染顺序一致
 _CLARIFY = {
     "amount": "这笔大概花了多少钱？",
-    "occurred_at": "这是哪天花的呀？（例如：昨天、11 月 14 日）",
+    "occurred_at": "这是哪天花的呀？（例如：昨天、11 月 14 日或 11.14）",
     "category": "这笔算哪个类别呢？（餐饮 / 交通 / 购物 / 居住 / 娱乐 / 医疗 / 教育 / 其他）",
 }
 
@@ -139,7 +139,13 @@ def build_draft(
         return data
 
     pending = _pending_fields(conn, session_id)
-    fields = parse_text(content)
+    is_date_reply, date_value = (
+        dotted_date_reply(content) if pending is not None and not pending.get("occurred_at") else (False, None)
+    )
+    if is_date_reply:
+        fields = {"occurred_at": date_value, "_parser_engine": "rules"}
+    else:
+        fields = parse_text(content)
     parser_engine = fields.get("_parser_engine")
 
     if fields.get("_unsupported"):
@@ -217,6 +223,7 @@ def commit_draft(
             "raw_text": raw_text,
         }
     )
+    record["category"] = dao.resolve_record_category(conn, fields["category"], user_id=user_id or DEFAULT_USER_ID)
     if draft_id is not None:
         record_id, created = dao.confirm_once(conn, record, user_id or DEFAULT_USER_ID, draft_id)
         if not created:

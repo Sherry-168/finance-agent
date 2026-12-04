@@ -83,3 +83,19 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+
+  frontend-mobile:
+    <<: *app
+    profiles: [mobile]
+    command: ["python", "frontend/mobile_app.py"]
+    ports:
+      - "${MOBILE_BIND_ADDRESS:-127.0.0.1}:7861:7861"
+    environment:
+      API_BASE_URL: http://backend:8000${API_PREFIX-/api/v1}
+      MOBILE_FRONTEND_HOST: 0.0.0.0
+      MOBILE_FRONTEND_PORT: "7861"
+      MOCK_FALLBACK: ${MOCK_FALLBACK:-0}
+      TZ: Asia/Shanghai
+    depends_on:
+      backend:
+        condition: service_healthy
