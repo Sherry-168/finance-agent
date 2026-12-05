@@ -67,9 +67,15 @@ def request(
     params: dict | None = None,
     json_body: dict | None = None,
     files: dict | None = None,
+    headers: dict | None = None,
     timeout: float | None = None,
 ) -> Any:
-    """发起请求并返回统一包装里的 data；失败抛 ApiError。"""
+    """发起请求并返回统一包装里的 data；失败抛 ApiError。
+
+    失败判定只看 body 里的 `code`：后端自 2026-12-05 起会把错误映射成 4xx/5xx
+    （参数 422、不存在 404、未登录 401），但 body 仍是 `{code, message, data}`，
+    这里无需同时判断 HTTP 码，各页面也不用改。
+    """
     url = f"{API_BASE_URL}{path}"
     try:
         response = httpx.request(
@@ -78,6 +84,7 @@ def request(
             params=params,
             json=json_body,
             files=files,
+            headers=headers,
             timeout=timeout or API_TIMEOUT,
             follow_redirects=True,
             # 后端在本地 / 内网，禁用系统代理，避免代理软件劫持 127.0.0.1 请求
@@ -546,8 +553,14 @@ def auth_verify(phone: str, code: str) -> dict:
 
 
 def auth_me(token: str) -> dict:
-    """GET /auth/me —— 校验浏览器保存的会话令牌。"""
-    return request("GET", "/auth/me", params={"token": token}) or {}
+    """GET /auth/me —— 校验浏览器保存的会话令牌。
+
+    token 只放 `Authorization: Bearer` 头，不再拼 `?token=`：URL 会进 access log、
+    浏览器历史与 Referer 头，属于凭证泄漏（后端也已不再接受 query 传 token）。
+    """
+    return request(
+        "GET", "/auth/me", headers={"Authorization": f"Bearer {token}"}
+    ) or {}
 
 
 def auth_logout(token: str) -> None:

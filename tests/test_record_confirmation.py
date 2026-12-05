@@ -55,13 +55,17 @@ def test_custom_category_budget_counts_only_matching_expenses(custom_category_ap
 
 
 def test_logout_revokes_the_login_session(api):
+    """token 只走 Authorization 头：URL query 传 token 会被拒绝（审计 B3）。"""
     base = "/api/v1/auth"
     phone = "13900000123"
     code = api.post(base + "/code", json={"phone": phone}).json()["data"]["dev_code"]
     token = api.post(base + "/verify", json={"phone": phone, "code": code}).json()["data"]["token"]
-    assert api.get(base + "/me", params={"token": token}).json()["code"] == 0
+    auth = {"Authorization": f"Bearer {token}"}
+    assert api.get(base + "/me", headers=auth).json()["code"] == 0
+    # 老用法（?token=）必须失效：URL 会进 access log / 浏览器历史 / Referer
+    assert api.get(base + "/me", params={"token": token}).json()["code"] == 1003
     assert api.post(base + "/logout", json={"token": token}).json()["code"] == 0
-    assert api.get(base + "/me", params={"token": token}).json()["code"] == 1001
+    assert api.get(base + "/me", headers=auth).json()["code"] == 1003
 
 
 def test_concurrent_confirmation_and_late_retry(api):

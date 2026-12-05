@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import calendar
 import datetime as dt
+import logging
 import math
 import re
 from typing import Any
@@ -31,6 +32,11 @@ from app.core.config import (
 from logic.classify import classify, is_valid_category, normalize_category
 
 FIELDS = ("amount", "category", "merchant", "occurred_at", "note")
+
+# 降级不是静默：模型超时 / 返回体不能解析时都要留一条日志。
+# 早期这里是裸 `except Exception: return None`，线上模型报错时完全无感知，
+# 只能看到"结果像规则解析"，排查不到根因（见审计报告 W2）。
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------- 文本识别规则
 
@@ -327,6 +333,9 @@ def _openai_parse(text: str) -> dict[str, Any] | None:
         response.raise_for_status()
         content = response.json()["choices"][0]["message"]["content"]
     except Exception:
+        # 降级是有意设计（LLM 不可用不能中断记账），但必须留痕：
+        # 带上异常栈，线上排查"为什么突然都走规则解析"时才有据可查。
+        logger.exception("OpenAI 兼容接口解析失败，降级到规则解析")
         return None
 
     payload = dify.extract_json(content)
@@ -346,7 +355,9 @@ def _dify_parse(text: str) -> dict[str, Any] | None:
     """
     try:
         payload = dify.run_workflow(text)
-    except dify.DifyError:
+    except dify.DifyError as exc:
+        # 与 _openai_parse 一致：降级照旧，但要能在日志里看到是哪一级、为什么降。
+        logger.warning("Dify 工作流解析失败，降级到规则解析：%s", exc)
         return None
 
     items = dify.result_list(payload)

@@ -125,6 +125,11 @@ def on_validation_error(request: Request, exc: RequestValidationError):
     })
 ```
 
+> 2026-12-05 更新：统一包装已落地，但 `status_code` 不再固定 200 —— 按业务码映射
+> （参数错误 422 / 资源不存在 404 / 未登录 401），并附 `X-Error-Code` 响应头，
+> 让监控和网关能按 HTTP 码识别错误。实现见 `app/core/response.py`，
+> 契约见 `docs/api.md §1`。
+
 ### P2-2 目录结构
 
 `main.py` 已从骨架长到 60+ 行但仍单文件。补完 §P1-3 会明显膨胀，建议尽早拆分：
