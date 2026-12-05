@@ -22,6 +22,15 @@
 
 交付物附带的示例数据与逐步演示动线见 **[fixtures/README.md](fixtures/README.md)**：60 笔演示账本、3 张小票、30 行 Excel 样本、预算提醒夹具、双月归因夹具，以及配套的两个加载脚本。不需要自己造数据即可跑完主流程。
 
+## 启动后访问
+
+| 入口 | 地址 |
+|---|---|
+| 桌面端 | <http://localhost:7860/> |
+| 手机端 | <http://localhost:7861/>（手机：`http://电脑局域网IP:7861/`） |
+| 接口文档 | <http://localhost:8000/docs> |
+| 健康检查 | <http://localhost:8000/api/v1/health> |
+
 ## 技术与运行入口
 
 - Python 3.11，FastAPI + Uvicorn 提供 `/api/v1` 接口。
@@ -64,11 +73,17 @@ docker compose --profile mobile up -d --build --wait --wait-timeout 180
 docker compose --profile mobile ps
 ```
 
-- [桌面界面](http://localhost:7860/) 使用 7860 端口。
-- [手机界面](http://localhost:7861/) 使用 7861 端口。
-- [后端健康检查](http://localhost:8000/api/v1/health) 与 [API 文档](http://localhost:8000/docs) 使用 8000 端口。
-- 只启动桌面端时执行 `docker compose up -d --build --wait`。
-- 看到 Gradio 服务启动后再打开网页。若页面暂未响应，查看下面的服务日志。
+启动完成后，按下面地址访问：
+
+| 入口 | 地址 | 说明 |
+|---|---|---|
+| **桌面界面** | <http://localhost:7860/> | 宽屏布局，默认入口 |
+| **手机界面** | <http://localhost:7861/> | 窄屏布局；手机访问用 `http://电脑局域网IP:7861/` |
+| 后端健康检查 | <http://localhost:8000/api/v1/health> | 返回 `Backend is running` |
+| API 文档 | <http://localhost:8000/docs> | Swagger，可直接试接口 |
+
+只启动桌面端时执行 `docker compose up -d --build --wait`（不带 `--profile mobile` 就没有 7861）。
+看到 Gradio 启动日志后再打开网页；页面暂未响应时先看日志：
 
 ```bash
 docker compose --profile mobile logs --tail=100
@@ -146,6 +161,9 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 python frontend/app.py
 python frontend/mobile_app.py
 ```
+
+对应地址与 Docker 一致：桌面 <http://localhost:7860/>、手机 <http://localhost:7861/>、接口 <http://localhost:8000/docs>。
+端口可用 `FRONTEND_PORT` / `MOBILE_FRONTEND_PORT` 覆盖；手机端要局域网访问时把 `MOBILE_FRONTEND_HOST` 设为 `0.0.0.0`。
 
 没有安装可选 OCR 依赖时，文本、查询、预算仍可用，本地图片识别会提示不可用。Docker 默认安装本地 OCR。
 
