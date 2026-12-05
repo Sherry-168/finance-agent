@@ -1,5 +1,21 @@
 /* The mobile launcher loads this layout after the shared theme. */
 
+/* These selectors target ancestors of .contain, so they stay outside @media. */
+html.ledger-phone .gradio-container,
+html.ledger-phone .gradio-container > .main,
+html.ledger-phone .gradio-container .contain,
+html.ledger-phone .gradio-container .contain > .column {
+    box-sizing: border-box;
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+html.ledger-phone .gradio-container {
+    height: 100vh !important;
+    height: 100dvh !important;
+}
+
 @media (max-width: 900px) {
     .ledger-shell .ledger-page .fa-toolbar button,
     .ledger-shell .ledger-page .fa-page-nav button,
@@ -18,11 +34,6 @@
 }
 
 @media (max-width: 760px) {
-    .gradio-container,
-    .gradio-container > .main {
-        padding: 0 !important;
-    }
-
     .ledger-shell.ledger-shell {
         --mobile-navigation-space: calc(62px + env(safe-area-inset-bottom, 0px));
         flex-direction: column !important;
@@ -30,7 +41,9 @@
         gap: 0 !important;
         width: 100% !important;
         max-width: 100% !important;
-        padding-bottom: var(--mobile-navigation-space) !important;
+        box-sizing: border-box;
+        height: 100% !important;
+        padding: env(safe-area-inset-top, 0px) 0 var(--mobile-navigation-space) !important;
     }
 
     .ledger-shell .ledger-main.ledger-main {
@@ -39,8 +52,11 @@
         min-width: 0 !important;
         height: auto !important;
         margin: 0 !important;
+        padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px) !important;
+        border: 0 !important;
         border-radius: 0 !important;
-        scroll-padding-bottom: var(--mobile-navigation-space);
+        box-shadow: none !important;
+        scroll-padding-bottom: 10px;
     }
 
     .ledger-shell .ledger-side.ledger-side {
@@ -102,6 +118,11 @@
 
     .ledger-shell .ledger-console.ledger-console {
         --ledger-chat-columns: minmax(0, 1fr);
+    }
+
+    .ledger-shell .fa-chat-main.fa-chat-main {
+        height: clamp(220px, calc(100dvh - var(--mobile-navigation-space) - 175px), 720px) !important;
+        min-height: 0 !important;
     }
 
     .ledger-shell .fa-view-head {

@@ -18,7 +18,15 @@ def launch() -> None:
         server_port=int(os.getenv("MOBILE_FRONTEND_PORT", "7861")),
         theme=app_theme(),
         css=f"{APP_CSS}\n{mobile_css}",
-        head='<meta name="ledger-layout" content="mobile">',
+        head="""<meta name="ledger-layout" content="mobile">
+<script>
+    const phoneLayout = matchMedia("(max-width: 760px)");
+    const syncPhoneLayout = () => document.documentElement.classList.toggle("ledger-phone", phoneLayout.matches);
+    syncPhoneLayout();
+    phoneLayout.addEventListener("change", syncPhoneLayout);
+    const viewport = document.querySelector('meta[name="viewport"]');
+    if (viewport && !viewport.content.includes("viewport-fit")) viewport.content += ", viewport-fit=cover";
+</script>""",
         show_error=True,
         allowed_paths=[str(MASCOT_PATH.parent)],
     )
