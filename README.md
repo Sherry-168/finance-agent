@@ -146,6 +146,20 @@ docker compose --profile mobile up -d --wait --wait-timeout 180
 
 推荐 Python 3.11，与 CI / 容器一致。Python 3.13 曾在开发机通过测试，其他版本以实际依赖支持为准。在仓库根目录创建并激活环境。
 
+依赖用**版本范围**声明（`>=x,<y`），下面是实际跑通的版本，供排查"装到新版本行为不同"时对照：
+
+| 组件 | 本机实测（Windows） | 容器内（Docker） |
+|---|---|---|
+| Python | 3.13.9 | 3.11.18 |
+| FastAPI | 0.165.0 | 0.165.1 |
+| Uvicorn | 0.54.0 | 0.55.0 |
+| Pydantic | 2.14.4 | 2.14.4 |
+| Gradio | 6.32.0 | 6.32.0 |
+| Plotly | 6.9.0 | 6.9.0 |
+| OpenPyXL | 3.1.5 | 3.1.5 |
+| RapidOCR | —（本机测试不装） | 3.10.0 |
+| ONNX Runtime | — | 1.32.0 |
+
 Windows PowerShell：
 
 ```powershell
