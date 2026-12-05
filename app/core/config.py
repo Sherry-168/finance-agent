@@ -77,7 +77,7 @@ OCR_PROVIDER = os.getenv("OCR_PROVIDER", "local")
 # 如需给拍照识别单独配 Key，显式设置 VISION_API_KEY 覆盖即可。
 VISION_API_KEY = os.getenv("VISION_API_KEY", "") or LLM_API_KEY
 VISION_BASE_URL = os.getenv("VISION_BASE_URL", os.getenv("LLM_BASE_URL", "https://api.deepseek.com/v1"))
-VISION_MODEL = os.getenv("VISION_MODEL", "glm-4v-flash")
+VISION_MODEL = os.getenv("VISION_MODEL", "deepseek-v4-flash-vision-exp")
 # Dify 多模态工作流里接收图片（base64 data URL）的变量名
 DIFY_IMAGE_KEY = os.getenv("DIFY_IMAGE_KEY", "receipt_image")
 
