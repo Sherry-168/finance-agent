@@ -1,7 +1,4 @@
 name: CI
-
-# 为什么要有：PR 合并前必须自动跑一遍测试。之前仓库没有任何 CI，
-# 「报告说 137 passed、仓库里 134」这种情况就是靠人眼核对才发现的。
 on:
   push:
     branches: [main, "fix/**", "feature/**", "feat/**", "codex/**"]
@@ -18,67 +15,88 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
-
-      - name: 安装依赖
+      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -r frontend/requirements.txt
-
-      - name: 语法检查（编译所有源码）
-        run: python -m compileall -q app db logic scripts frontend
-
-      - name: 单元/接口测试
-        # 根 conftest.py 会把 DB_PATH 指到临时目录，不会污染仓库里的 data/。
-        # 直接跑 `pytest` 会使用 pytest.ini 的 testpaths（tests + 根级双月账本用例），
-        # 避免只跑 tests/ 而漏掉根目录的 test_two_month_ledger.py。
+          pip install -r requirements.txt -r frontend/requirements.txt
+          pip check
+      - name: Check release files and compile sources
+        run: |
+          python scripts/check_repository.py
+          python -m compileall -q app db logic scripts frontend main.py agent.py agent_query.py load_two_month_ledger.py
+      - name: Unit and API regression tests
         run: python -m pytest -q -p no:cacheprovider
-
-      - name: 核心逻辑自检（不依赖 pytest）
+      - name: Core logic selfcheck
         run: python scripts/selfcheck.py
+      - name: Package committed source
+        run: python scripts/package_release.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finance-agent-source
+          path: dist/*.zip
 
   compose:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-
-      - name: 利用样例配置验证容器透传和数据库持久化
+      - name: Build and start the complete application
         run: |
-          cat > .env <<'EOF'
+          cp .env.example .env
+          cat >> .env <<'EOF'
+          DEFAULT_USER_ID=delivery_check
           DIFY_USER=compose-test
           DIFY_TIMEOUT=7
-          ASR_PROTOCOL=chat
-          ASR_AUDIO_STYLE=data_url
           ASR_TIMEOUT=8
+          AUTH_DEV_CODE=0
+          AUTH_REQUIRED=0
           EOF
-          trap 'docker compose down' EXIT
           docker compose build --build-arg PIP_INDEX_URL=https://pypi.org/simple backend
-          docker compose up -d --wait backend
-          docker compose exec -T backend python scripts/smoke_local_ocr.py tests/fixtures/receipts/receipt.png --amount 20 --date 2026-11-20 --merchant 瑞幸咖啡
+          docker compose --profile mobile up -d --wait --wait-timeout 180
+      - name: Verify configuration, real OCR and complete API flow
+        run: |
           docker compose exec -T backend python - <<'PY'
           from app.core import config
-          from app.core.db import get_connection
-          from db import dao
-
           assert (config.DIFY_USER, config.DIFY_TIMEOUT) == ("compose-test", 7)
           assert (config.ASR_PROTOCOL, config.ASR_AUDIO_STYLE, config.ASR_TIMEOUT) == ("chat", "data_url", 8)
           assert config.ASR_MODEL == "qwen3-asr-flash"
-          with get_connection() as conn:
-              dao.add_record(conn, {"amount_cents": 3215, "category": "交通", "occurred_at": "2026-11-25"})
-              dao.set_budget(conn, "2026-11", 10000, "交通")
+          assert not config.AUTH_DEV_CODE and not config.AUTH_REQUIRED
           PY
+          docker compose exec -T backend python scripts/smoke_local_ocr.py tests/fixtures/receipts/receipt.png --amount 20 --date 2026-11-20 --merchant 瑞幸咖啡
+          docker compose exec -T backend python scripts/smoke_delivery.py --phase seed
+      - name: Verify both frontend pages and local assets
+        run: |
+          python - <<'PY'
+          import time, urllib.request, json
+          for port in (7860, 7861):
+              for attempt in range(90):
+                  try:
+                      html = urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5).read().decode()
+                      assert "gradio" in html.lower()
+                      config = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/config", timeout=5))
+                      assert config["components"] and config["dependencies"]
+                      image = urllib.request.urlopen(f"http://127.0.0.1:{port}/gradio_api/file=/app/frontend/assets/mascot.jpg", timeout=5)
+                      assert image.headers["Content-Type"].startswith("image/")
+                      if port == 7861:
+                          assert "ledger-layout" in html and "ledger-phone" in html
+                      break
+                  except Exception:
+                      if attempt == 89:
+                          raise
+                      time.sleep(2)
+              print(f"PASS frontend {port}: page, event configuration, mascot")
+          PY
+      - name: Recreate backend and verify persisted ledger
+        run: |
           docker compose up -d --wait --force-recreate backend
-          docker compose exec -T backend python - <<'PY'
-          from app.core.db import get_connection
-          from db import dao
-
-          with get_connection() as conn:
-              assert [row["amount_cents"] for row in dao.query_records(conn)] == [3215]
-              assert dao.get_budget(conn, "2026-11", "交通") == 10000
-          PY
+          docker compose exec -T backend python scripts/smoke_delivery.py --phase verify
+      - name: Collect container diagnostics
+        if: failure()
+        run: docker compose --profile mobile logs --no-color --tail=100
+      - name: Stop containers
+        if: always()
+        run: docker compose --profile mobile down

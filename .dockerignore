@@ -37,3 +37,18 @@ output/
 .playwright-cli/
 .coverage*
 htmlcov/
+
+# Delivery hygiene
+.idea/
+.env.*
+!.env.example
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.onnx
+*.pt
+*.pth
+_local_changes_backup*/
+dist/
+build/

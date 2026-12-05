@@ -21,7 +21,6 @@ x-app: &app
 services:
   backend:
     <<: *app
-    container_name: finance-agent-backend
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
       - "127.0.0.1:8000:8000"
@@ -57,6 +56,8 @@ services:
       VISION_MODEL:
       CORS_ORIGINS:
       MAX_UPLOAD_MB:
+      AUTH_DEV_CODE:
+      AUTH_REQUIRED:
       TZ: Asia/Shanghai
     volumes:
       - ./data:/app/data
@@ -69,7 +70,6 @@ services:
 
   frontend:
     <<: *app
-    container_name: finance-agent-frontend
     command: ["python", "frontend/app.py"]
     ports:
       - "127.0.0.1:7860:7860"
@@ -80,6 +80,12 @@ services:
       FRONTEND_PORT: "7860"
       MOCK_FALLBACK: ${MOCK_FALLBACK:-0}
       TZ: Asia/Shanghai
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
     depends_on:
       backend:
         condition: service_healthy
@@ -96,6 +102,12 @@ services:
       MOBILE_FRONTEND_PORT: "7861"
       MOCK_FALLBACK: ${MOCK_FALLBACK:-0}
       TZ: Asia/Shanghai
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7861/', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
     depends_on:
       backend:
         condition: service_healthy

@@ -49,7 +49,7 @@ COPY . .
 # 数据目录固定 /app/data，compose 挂载到宿主机 ./data 持久化
 RUN mkdir -p /app/data
 
-EXPOSE 8000 7860
+EXPOSE 8000 7860 7861
 
 # 健康检查不写在镜像里：本镜像被两个服务复用，探针端口各不相同
 # （backend 探 8000，frontend 跑 7860）。写死在此会让前端容器永远显示 unhealthy，
