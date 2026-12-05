@@ -1,6 +1,6 @@
 """主题样式：读取 assets/ledger_glass.css 并以自定义 CSS 注入 Blocks。
 
-粉紫玻璃为唯一视觉来源（阶段 A）；旧 style.css 保留作历史备份，不再注入。
+粉紫玻璃为当前视觉来源；手机入口追加独立的 ledger_mobile.css。
 """
 
 from pathlib import Path
