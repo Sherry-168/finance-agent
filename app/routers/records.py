@@ -20,7 +20,7 @@ from app.core.db import get_db
 from app.core.response import ApiError, NOT_FOUND, PARAM_ERROR, ok
 from app.services.draft import build_draft, commit_draft, refresh_notifications
 from db import dao
-from logic.money import cents_to_yuan, yuan_to_cents
+from logic.money import MAX_AMOUNT_YUAN, cents_to_yuan, yuan_to_cents
 
 router = APIRouter(prefix="/records", tags=["records"])
 
@@ -38,7 +38,7 @@ class ParseRequest(BaseModel):
 class RecordCreateRequest(BaseModel):
     """确认入库入参（金额单位：元）。"""
 
-    amount: float = Field(..., ge=0.01, le=90_000_000_000_000, allow_inf_nan=False, description="金额（元），统一记正数支出")
+    amount: float = Field(..., ge=0.01, le=MAX_AMOUNT_YUAN, allow_inf_nan=False, description="金额（元），统一记正数支出")
     category: str = Field(..., description="默认类别或已保存的自定义类别")
     occurred_at: str = Field(..., description="消费时间，YYYY-MM-DD 或 YYYY-MM-DD HH:MM")
     raw_text: str = Field(..., description="用户原始输入 / OCR 原文，用于溯源")
@@ -59,7 +59,7 @@ class RecordCreateRequest(BaseModel):
 class RecordUpdateRequest(BaseModel):
     """修正记录入参：只传需要改的字段，全部可选。"""
 
-    amount: float | None = Field(None, ge=0.01, le=90_000_000_000_000, allow_inf_nan=False, description="金额（元）")
+    amount: float | None = Field(None, ge=0.01, le=MAX_AMOUNT_YUAN, allow_inf_nan=False, description="金额（元）")
     category: str | None = None
     merchant: str | None = None
     occurred_at: str | None = None

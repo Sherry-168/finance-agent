@@ -6,13 +6,15 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
+import re
 import sqlite3
 from pathlib import Path
 from typing import Any
 
 from logic.classify import normalize_category
-from logic.money import yuan_to_cents
+from logic.money import MAX_AMOUNT_YUAN, yuan_to_cents
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "db" / "schema.sql"
@@ -21,6 +23,31 @@ CATEGORIES_PATH = ROOT / "config" / "categories.json"
 DEFAULT_USER = "demo_user"
 # 演示账本（demo/load 灌入、demo/reset 只清这个账本，与个人账本 DEFAULT_USER 隔离）
 DEMO_LEDGER = "demo_ledger"
+
+# 写冲突时的等待时间（毫秒）。SQLite 默认 0：并发写立刻抛 `database is locked`；
+# 设成 5 秒后，后到的写会先排队等前一个事务提交，而不是直接失败。
+BUSY_TIMEOUT_MS = 5000
+
+# 金额上限（分），与对外接口的 `MAX_AMOUNT_YUAN` 同一个口径。
+MAX_AMOUNT_CENTS = MAX_AMOUNT_YUAN * 100
+
+
+def checked_amount_cents(value: Any) -> int:
+    """金额（分）必须为正且不超过业务上限；所有写入路径共用这一道闸。
+
+    路由层的 pydantic 已经拦过一遍，但 `/records/parse` → `/agent/chat` 的
+    「解析后自动入库」、脚本灌数据等路径不经过路由模型；模型把「买房 999 万」
+    之类的数字解析出来时，这里能把它挡在库外，而不是先写进去再让页面显示天文数字。
+    """
+    try:
+        cents = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"无法解析金额: {value!r}") from exc
+    if cents <= 0:
+        raise ValueError("金额必须大于 0")
+    if cents > MAX_AMOUNT_CENTS:
+        raise ValueError(f"金额超出范围：单笔最多 {MAX_AMOUNT_YUAN} 元")
+    return cents
 
 
 def connect(db_path: str = "data/finance.db") -> sqlite3.Connection:
@@ -31,15 +58,42 @@ def connect(db_path: str = "data/finance.db") -> sqlite3.Connection:
     会直接抛 `SQLite objects created in a thread can only be used in that same thread`
     （第二周 `/voice` 的 auto_commit 就踩到了）。连接仍是每请求一条、用完即关，
     不存在跨请求共享，因此跨线程放行是安全的。
+
+    并发写：默认的 `DELETE` journal 模式下写操作会锁住整个库文件，而所有路由都是
+    同步 `def`（FastAPI 丢进线程池并发执行），评审现场多人同时操作或前端轮询
+    `/alerts` 时很容易撞出 `database is locked`。所以这里统一开 WAL + busy_timeout：
+
+    - `journal_mode = WAL`：读写不互斥，写只锁自己那一页，读请求不再被写阻塞；
+      这是**库级持久设置**，建库时设一次就写进文件头，之后每次连接都自动是 WAL。
+    - `busy_timeout = 5000`：写冲突时最多排队 5 秒再报错，把「偶发 500」变成「稍等成功」。
+    - `synchronous = NORMAL`：WAL 下不必每笔都 fsync，掉电最多丢最后一个事务，
+      换来的是写吞吐明显提升；记账这种场景可接受（`FULL` 会让每次写都等磁盘）。
     """
     conn = sqlite3.connect(ROOT / db_path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA synchronous = NORMAL")
     return conn
+
+
+def enable_wal(conn: sqlite3.Connection) -> str:
+    """显式确保库文件处于 WAL 模式，返回实际生效的 journal_mode。
+
+    `connect()` 每条连接都会设一次；`init_database()` 建库时再调一次，
+    是为了让「新建的库」在文件头里就落成 WAL，而不是等第一条业务连接才切过去。
+    `:memory:` 库无法用 WAL，SQLite 会原样返回 `memory`，这里不视为错误。
+    """
+    conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
+    conn.execute("PRAGMA synchronous = NORMAL")
+    return str(conn.execute("PRAGMA journal_mode = WAL").fetchone()[0]).lower()
 
 
 def init_db(conn: sqlite3.Connection) -> None:
     """建表并写入分类体系。可重复调用（幂等）。"""
+    # 建库时就把库级 WAL 落进文件头（见 `connect` 的并发写说明）。
+    enable_wal(conn)
     conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
     seed_categories(conn)
     conn.commit()
@@ -129,7 +183,7 @@ def _insert_record(conn: sqlite3.Connection, record: dict[str, Any], user_id: st
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             user_id,
-            int(record["amount_cents"]),
+            checked_amount_cents(record["amount_cents"]),
             record.get("category", "其他"),
             record.get("merchant"),
             record["occurred_at"],
@@ -187,6 +241,8 @@ def update_record(
     """按 id 更新指定字段（确认草稿、修正金额/类别等）。"""
     allowed = {"amount_cents", "category", "merchant", "occurred_at", "note", "confirmed"}
     updates = {k: v for k, v in fields.items() if k in allowed}
+    if "amount_cents" in updates:
+        updates["amount_cents"] = checked_amount_cents(updates["amount_cents"])
     if "category" in updates:
         updates["category"] = resolve_record_category(conn, updates["category"], user_id=user_id)
     if not updates:
@@ -274,7 +330,7 @@ def _upsert_budget(
     conn.execute(
         """INSERT INTO budgets (user_id, category, month, amount_cents) VALUES (?, ?, ?, ?)
            ON CONFLICT(user_id, category, month) DO UPDATE SET amount_cents=excluded.amount_cents""",
-        (user_id, category or "", month, int(amount_cents)),
+        (user_id, category or "", month, checked_amount_cents(amount_cents)),
     )
 
 
@@ -327,36 +383,52 @@ def budget_alerts(
     month: str,
     user_id: str = DEFAULT_USER,
 ) -> list[dict[str, Any]]:
-    """返回该月各预算的已用 / 上限 / 占比 / 状态（对齐 /budgets/alerts）。"""
+    """返回该月各预算的已用 / 上限 / 占比 / 状态（对齐 /budgets/alerts）。
+
+    已用金额一次 `GROUP BY category` 聚合取回，再在 Python 里匹配预算行：
+    之前是「每条预算各查一次 records」，预算一多就是 N+1（每条预算一次全表扫描）。
+    """
     from logic.budget import check_budget
-    from logic.stats import total_expense
 
     rows = conn.execute(
         "SELECT category, amount_cents FROM budgets WHERE user_id = ? AND month = ?",
         (user_id, month),
     ).fetchall()
     start, end = _month_range(month)
+    # 口径与 sum_by_category 一致：只算已确认支出；总额 = 各分类之和。
+    spent_by_category = {
+        row["category"]: int(row["total_cents"] or 0)
+        for row in sum_by_category(conn, start, end, user_id=user_id)
+    }
+    spent_total = sum(spent_by_category.values())
+
     alerts = []
     for r in rows:
         limit = r["amount_cents"]
-        if r["category"]:
-            spent = total_expense(
-                query_records(conn, start, end, category=r["category"], confirmed=1, user_id=user_id)
-            )
-        else:
-            spent = total_expense(query_records(conn, start, end, confirmed=1, user_id=user_id))
+        spent = spent_by_category.get(r["category"], 0) if r["category"] else spent_total
         info = check_budget(limit, spent)
         alerts.append({"category": r["category"] or None, "limit_cents": limit, "spent_cents": spent, **info})
     return alerts
 
 
+_MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
+
+
 def _month_range(month: str) -> tuple[str, str]:
-    """'YYYY-MM' → ('YYYY-MM-01', '下月-01')，左闭右开。"""
-    y, m = (int(x) for x in month.split("-"))
-    if m == 12:
-        end = f"{y + 1}-01-01"
-    else:
-        end = f"{y}-{m + 1:02d}-01"
+    """'YYYY-MM' → ('YYYY-MM-01', '下月-01')，左闭右开。
+
+    这里加一道入参校验：路由层（`_check_month`）已经拦过一次，但 DAO 是公开函数，
+    脚本 / 未来的新调用方可能绕过路由直接传 `'2026-13'` 或 `'whatever'`。
+    不校验的话 `month.split("-")` 会抛 `ValueError: not enough values to unpack`
+    或算出 `2026-13-01` 这种非法日期，最终变成一次莫名其妙的 500。
+    """
+    match = _MONTH_RE.fullmatch(month or "")
+    if match is None:
+        raise ValueError(f"月份格式应为 YYYY-MM: {month!r}")
+    y, m = int(match.group(1)), int(match.group(2))
+    if y == 0 or (y == 9999 and m == 12):
+        raise ValueError(f"月份超出支持的日期范围: {month!r}")
+    end = f"{y + 1}-01-01" if m == 12 else f"{y}-{m + 1:02d}-01"
     return f"{month}-01", end
 
 
@@ -593,6 +665,136 @@ def clear_session(conn: sqlite3.Connection, session_id: str) -> None:
     """清空会话上下文（草稿补齐并入库、或用户说「算了」时调用）。"""
     conn.execute("DELETE FROM sessions WHERE session_id = ?", (session_id,))
     conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# 本地演示登录（验证码 / 会话）—— 第三周补
+# ---------------------------------------------------------------------------
+# 为什么落库而不是放进程内存：`uvicorn --workers > 1` 时验证码存在 worker A、
+# 校验请求打到 worker B 就必然失败；进程重启也会把登录态清空。这里把两张表当共享
+# 存储用（单机 SQLite 已开 WAL，写不互斥），多 worker / 重启后行为一致。
+# 安全口径：只存 SHA-256 摘要，不存明文验证码与明文 token。
+
+# `consume_auth_code` 的返回结果：路由据此映射提示文案，SQL 细节不出 DAO。
+AUTH_CODE_OK = "ok"
+AUTH_CODE_MISSING = "missing"
+AUTH_CODE_EXPIRED = "expired"
+AUTH_CODE_LOCKED = "locked"
+AUTH_CODE_MISMATCH = "mismatch"
+
+
+def digest_secret(secret: str, *, salt: str = "") -> str:
+    """把验证码 / token 转成不可逆摘要（验证码带手机号当盐，避免彩虹表）。"""
+    return hashlib.sha256(f"{salt}:{secret}".encode("utf-8")).hexdigest()
+
+
+def get_auth_code(conn: sqlite3.Connection, phone: str) -> dict[str, Any] | None:
+    """取该手机号当前有效的验证码记录（含 sent_at，供重发限流判断）。"""
+    row = conn.execute(
+        "SELECT phone, code_hash, expires_at, attempts, sent_at FROM auth_codes WHERE phone = ?",
+        (phone,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def save_auth_code(
+    conn: sqlite3.Connection,
+    phone: str,
+    code_hash: str,
+    expires_at: float,
+    sent_at: float,
+) -> None:
+    """写入 / 覆盖该手机号的验证码；重新获取时错误次数归零。"""
+    with conn:
+        conn.execute(
+            """INSERT INTO auth_codes (phone, code_hash, expires_at, attempts, sent_at)
+               VALUES (?, ?, ?, 0, ?)
+               ON CONFLICT(phone) DO UPDATE SET
+                 code_hash = excluded.code_hash,
+                 expires_at = excluded.expires_at,
+                 attempts = 0,
+                 sent_at = excluded.sent_at""",
+            (phone, code_hash, float(expires_at), float(sent_at)),
+        )
+
+
+def consume_auth_code(
+    conn: sqlite3.Connection,
+    phone: str,
+    code_hash: str,
+    *,
+    now: float,
+    max_attempts: int,
+) -> str:
+    """原子校验验证码：成功即删除；错误累加次数，达到上限直接作废。
+
+    整个「读 → 比 → 增/删」放在一个 `BEGIN IMMEDIATE` 事务里，避免并发下
+    同一份验证码被多个请求同时判对（也避免错误次数被并发读写成 1）。
+    返回值见 AUTH_CODE_* 常量。
+    """
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT code_hash, expires_at, attempts FROM auth_codes WHERE phone = ?",
+            (phone,),
+        ).fetchone()
+        if row is None:
+            return AUTH_CODE_MISSING
+        if float(row["expires_at"]) <= now:
+            conn.execute("DELETE FROM auth_codes WHERE phone = ?", (phone,))
+            return AUTH_CODE_EXPIRED
+        if not hmac.compare_digest(str(row["code_hash"]), str(code_hash)):
+            attempts = int(row["attempts"]) + 1
+            if attempts >= max_attempts:
+                conn.execute("DELETE FROM auth_codes WHERE phone = ?", (phone,))
+                return AUTH_CODE_LOCKED
+            conn.execute("UPDATE auth_codes SET attempts = ? WHERE phone = ?", (attempts, phone))
+            return AUTH_CODE_MISMATCH
+        conn.execute("DELETE FROM auth_codes WHERE phone = ?", (phone,))
+        return AUTH_CODE_OK
+
+
+def save_auth_session(
+    conn: sqlite3.Connection,
+    token_hash: str,
+    phone: str,
+    expires_at: float,
+    created_at: float,
+) -> None:
+    """建立登录会话（token 只存摘要）。"""
+    with conn:
+        conn.execute(
+            """INSERT INTO auth_sessions (token_hash, phone, expires_at, created_at)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT(token_hash) DO UPDATE SET
+                 phone = excluded.phone,
+                 expires_at = excluded.expires_at,
+                 created_at = excluded.created_at""",
+            (token_hash, phone, float(expires_at), float(created_at)),
+        )
+
+
+def get_auth_session(conn: sqlite3.Connection, token_hash: str) -> dict[str, Any] | None:
+    """按 token 摘要取会话；不存在返回 None（过期判断与清理由调用方负责）。"""
+    row = conn.execute(
+        "SELECT token_hash, phone, expires_at, created_at FROM auth_sessions WHERE token_hash = ?",
+        (token_hash,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def delete_auth_session(conn: sqlite3.Connection, token_hash: str) -> None:
+    """退出登录 / 会话过期时删除。"""
+    with conn:
+        conn.execute("DELETE FROM auth_sessions WHERE token_hash = ?", (token_hash,))
+
+
+def purge_expired_auth(conn: sqlite3.Connection, now: float) -> int:
+    """清理过期的验证码与会话，返回删除行数（每次发码时顺手跑一次）。"""
+    with conn:
+        codes = conn.execute("DELETE FROM auth_codes WHERE expires_at <= ?", (float(now),))
+        sessions = conn.execute("DELETE FROM auth_sessions WHERE expires_at <= ?", (float(now),))
+    return int(codes.rowcount or 0) + int(sessions.rowcount or 0)
 
 
 def scan_and_notify(

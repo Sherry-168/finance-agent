@@ -82,11 +82,24 @@ DIFY_IMAGE_KEY = os.getenv("DIFY_IMAGE_KEY", "receipt_image")
 
 # ---------------------------------------------------------------- 跨域（CORS）
 # 逗号分隔；默认 * 方便本地 / 答辩机器直连（凭证请求不支持 *，此时自动降级为无序白名单）
+# ⚠️ 生产部署必须显式设置具体前端域名，例如：
+#     CORS_ORIGINS=https://bookkeeping.example.com
+# 否则任意网站都能在浏览器里跨域调用本服务（当前无 Cookie 凭证，但写接口会被滥用）。
 CORS_ORIGINS = [
     origin.strip()
     for origin in os.getenv("CORS_ORIGINS", "*").split(",")
     if origin.strip()
 ]
+
+# ---------------------------------------------------------------- 登录鉴权（演示用）
+# 这是「本地演示登录」，不是生产级账号体系：验证码不走短信、默认直接回给前端。
+#   AUTH_DEV_CODE=1（默认）→ /auth/code 把验证码放在响应里，方便本地 / 答辩直接登录；
+#                         部署到公网必须设成 0，否则任何人拿到验证码就能登录。
+#   AUTH_REQUIRED=0（默认）→ 业务接口不校验登录态，沿用单用户 DEFAULT_USER_ID；
+#                        设成 1 后除白名单外的 /api/v1 接口都要求 Authorization: Bearer。
+# 两者都是「演示可用、上线须改」的开关，README 里有醒目提示。
+AUTH_DEV_CODE = os.getenv("AUTH_DEV_CODE", "1").strip().lower() not in {"0", "false", "no", "off"}
+AUTH_REQUIRED = os.getenv("AUTH_REQUIRED", "0").strip().lower() in {"1", "true", "yes", "on"}
 
 # ---------------------------------------------------------------- 上传限制
 # 语音与图片都走云端 API，只做体积护栏，避免大文件把内存和超时拖垮

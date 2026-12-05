@@ -78,3 +78,25 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read, created_at);
+
+-- 本地演示登录的验证码（第三周新增）
+-- 早期版本把验证码/会话放在进程内存里：`uvicorn --workers > 1` 时验证码存在 worker A、
+-- 校验请求打到 worker B 就会失败，进程重启还会把登录态全清掉。落库后多 worker 与重启都安全。
+-- 只存 SHA-256 摘要（不存明文验证码），库文件被看到也读不出可用凭证。
+CREATE TABLE IF NOT EXISTS auth_codes (
+    phone       TEXT PRIMARY KEY,
+    code_hash   TEXT    NOT NULL,                -- sha256(phone + ':' + code)
+    expires_at  REAL    NOT NULL,                -- Unix 时间戳（秒，浮点）
+    attempts    INTEGER NOT NULL DEFAULT 0,      -- 连续错误次数，达上限即作废
+    sent_at     REAL    NOT NULL                 -- 用于 60 秒重发限流
+);
+
+-- 登录会话（token 只存摘要，过期时间由读取方判断）
+CREATE TABLE IF NOT EXISTS auth_sessions (
+    token_hash  TEXT PRIMARY KEY,                -- sha256(token)
+    phone       TEXT    NOT NULL,
+    expires_at  REAL    NOT NULL,
+    created_at  REAL    NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_auth_sessions_expiry ON auth_sessions(expires_at);

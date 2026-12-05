@@ -806,14 +806,21 @@ def check_health():
 
 
 def send_login_code(phone: str) -> str:
-    """发送本地演示验证码，并在登录卡内明确展示。"""
+    """发送本地演示验证码，并在登录卡内明确展示。
+
+    后端 `AUTH_DEV_CODE=0`（生产模式）时不再回传验证码，这里改为提示"已发送"，
+    不要展示占位数字，否则用户会以为"没收到验证码是页面坏了"。
+    """
     try:
         result = api.auth_code((phone or "").strip())
     except api.ApiError as exc:
         return c.tip(exc.message, kind="error")
+    code = result.get("dev_code")
+    if not code:
+        return c.tip("验证码已发送，请查收短信（当前为生产模式，页面不回显验证码）", kind="ok")
     return (
         '<div class="fa-login-code"><span>本地演示验证码</span>'
-        f'<b>{result.get("dev_code", "------")}</b>'
+        f'<b>{code}</b>'
         '<small>5 分钟内有效，无需真实短信</small></div>'
     )
 

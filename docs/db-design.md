@@ -16,6 +16,15 @@
 5. **账本 = user_id**：单用户项目里 `user_id` 即账本标识——个人账本 `demo_user`
    （`DEFAULT_USER`）、演示账本 `demo_ledger`（`DEMO_LEDGER`）。
    `demo/reset` 只清演示账本，个人流水、预算、提醒保留。
+6. **并发写走 WAL**：`dao.connect()` / `init_db()` 统一执行
+   `journal_mode=WAL` + `busy_timeout=5000` + `synchronous=NORMAL`。
+   默认的 `DELETE` journal 会锁整库，而所有路由是同步 `def`（FastAPI 丢线程池并发），
+   评审现场多人同时操作或前端轮询 `/alerts` 时容易撞出 `database is locked`。
+   WAL 下读写不互斥，写冲突最多排队 5 秒再报错。WAL 是**库级持久设置**，
+   建库时写进文件头，之后每条连接自动生效（`:memory:` 库会保持 `memory`，属正常）。
+7. **金额上限**：单笔流水与单月预算最多 10,000,000 元（`MAX_AMOUNT_YUAN`）。
+   路由层由 pydantic 拦截，DAO 写入路径再由 `checked_amount_cents()` 兜一道，
+   覆盖「解析后自动入库」「脚本灌数据」这些不经过路由模型的入口。
 
 ---
 
@@ -84,6 +93,33 @@ SQLite，文件 `data/finance.db`（Docker 挂载卷持久化）。完整 DDL �
 | created_at | TEXT       | 生成时间                                         |
 
 索引：`(user_id, is_read, created_at)`。
+
+### auth_codes（本地演示登录验证码，第三周新增）
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| phone | TEXT PK | 手机号 |
+| code_hash | TEXT | `sha256(phone:code)`，**不存明文验证码** |
+| expires_at | REAL | 过期时间（Unix 秒） |
+| attempts | INTEGER | 连续错误次数，达 5 次即作废 |
+| sent_at | REAL | 用于 60 秒重发限流 |
+
+### auth_sessions（登录会话，第三周新增）
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| token_hash | TEXT PK | `sha256(token)`，**不存明文 token** |
+| phone | TEXT | 手机号 |
+| expires_at | REAL | 过期时间（默认 7 天） |
+| created_at | REAL | 签发时间 |
+
+索引：`(expires_at)`，供 `purge_expired_auth` 清理。
+
+> 为什么落库：早期验证码/会话放在进程内存的 `dict` 里，`uvicorn --workers > 1` 时
+> 验证码存在 worker A、校验请求打到 worker B 必然失败，进程重启也会丢登录态。
+> 落库后多 worker / 重启行为一致；配合 §1 的 WAL 设置，写入不会互相阻塞。
+> `auth_codes` / `auth_sessions` 与业务表一样由 `init_db()` 的 `CREATE TABLE IF NOT EXISTS` 幂等建表，
+> 老库升级无需手工迁移。
 
 ---
 

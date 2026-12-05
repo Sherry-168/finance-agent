@@ -1,4 +1,4 @@
-﻿# 个人记账与消费分析 AI 助手（Finance Agent）
+# 个人记账与消费分析 AI 助手（Finance Agent）
 
 > 2026 GDUF AI Studio 考核项目 · 选题 A
 >
@@ -175,7 +175,9 @@ cd frontend && python app.py
 | ASR_MOCK_TEXT | 昨天打车 32 块 | `ASR_PROVIDER=mock` 时固定返回的演示转写文本 |
 | OCR_PROVIDER | local | `api` 走视觉模型（支持多笔）/ `dify` 走多模态工作流 / `mock` 离线演示返回固定两笔（`engine=mock`）/ `local` 使用可选 RapidOCR CPU 模型（先安装 `requirements-ocr.txt`），云端失败也会尝试本地识别 |
 | VISION_API_KEY / VISION_BASE_URL / VISION_MODEL | 空 / 同 LLM_BASE_URL / glm-4v-flash | 视觉模型凭据；解析模型不一定能读图，所以单独一组 |
-| CORS_ORIGINS | * | 逗号分隔的允许来源；`*` 方便评审机器直连 8000 |
+| CORS_ORIGINS | * | 逗号分隔的允许来源；`*` 方便评审机器直连 8000。**生产必须改成具体前端域名**，否则任意网站都能跨域调用写接口 |
+| AUTH_DEV_CODE | 1 | 本地演示登录：`1` 时 `/auth/code` 直接回传验证码（默认）；**部署到公网必须设 0**，否则任何人拿到验证码就能登录 |
+| AUTH_REQUIRED | 0 | `0` 时业务接口不校验登录态（演示模式）；`1` 时除健康检查与登录接口外的 `/api/v1` 都要求 `Authorization: Bearer` |
 | MAX_UPLOAD_MB | 10 | 语音与图片上传体积上限 |
 | DB_PATH | data/finance.db | SQLite 路径；容器内被 compose 覆盖为 `/app/data/finance.db` |
 | DEFAULT_USER_ID | demo_user | 本机个人账本标识，`demo_ledger` 保留给样例 |
@@ -189,7 +191,41 @@ Compose 从项目的 `.env` 和进程环境读取后端配置，缺省值由 `ap
 
 > 真实密钥不得提交到仓库（`.env` 已在 `.gitignore` 中）。
 
+### 6.1 上线前必改的 3 项（生产 checklist）
+
+演示默认值只适合本地 / 答辩环境，对外部署前逐项确认：
+
+| 项 | 演示默认 | 生产要求 | 不改的后果 |
+|---|---|---|---|
+| `CORS_ORIGINS` | `*` | 具体前端域名，如 `https://bookkeeping.example.com` | 任意网站都能在浏览器里跨域调用写接口 |
+| `AUTH_DEV_CODE` | `1` | `0`（并接入短信通道） | 验证码直接回给调用方，登录等于没有 |
+| `AUTH_REQUIRED` | `0` | `1`（需要登录才能用） | 未登录也能读写账本 |
+
+> `AUTH_REQUIRED=1` 目前只覆盖后端：前端业务请求还没有统一带上 `Authorization` 头（`frontend/api.py` 只对 `/auth/me` 使用 token），开启前需要先给统一请求层补 token 透传。演示默认关闭，不影响现有页面。
+
+另外：`/auth` 是**本地演示登录**，业务数据仍记在单用户 `DEFAULT_USER_ID` 下（见 `app/routers/auth.py` 文件头与 `docs/api.md §14`）。SQLite 已默认开启 WAL + 5 秒 busy_timeout，可支撑小规模并发写；若要多实例部署，请把数据库换成 PostgreSQL 一类的服务端数据库。
+
 ## 7. 当前进度（Current Progress）
+
+### 7.0 审计修复（2026-12-05）
+
+按《代码审计报告-后端数据库工作流测试-2026-12-05.md》逐项落地，全部由 `tests/` 覆盖：
+
+| 编号 | 问题 | 修复 |
+|---|---|---|
+| D1【高】 | SQLite 未开 WAL/busy_timeout，并发写易 `database is locked` | `db/dao.py` 的 `connect()` / `init_db()` 统一开 `journal_mode=WAL` + `busy_timeout=5000` + `synchronous=NORMAL` |
+| D2【低】 | `/budgets/alerts` 每条预算查一次流水（N+1） | 改成一次 `GROUP BY category` 聚合，再在内存匹配预算行 |
+| D3【低】 | `_month_range` 非法入参直接抛解包错误 | 正则校验 + 取值范围校验，抛带说明的 `ValueError` |
+| B1【中】 | 所有错误一律 HTTP 200，破坏 HTTP 语义 | 参数错误 422 / 不存在 404 / 未登录 401 / 上游失败 502，body 仍是统一包装，并带 `X-Error-Code` 头 |
+| B2【中】 | 登录模块存在但没有接口校验会话 | 新增 `AUTH_REQUIRED` 开关与鉴权中间件（默认关闭＝演示模式），并在 `auth.py`/README/`api.md §14` 明确「演示登录」定位 |
+| B3【中】 | 验证码明文回传、token 可走 URL query | 验证码回传由 `AUTH_DEV_CODE` 控制；`/auth/me` 只认 `Authorization: Bearer`，前端同步改造 |
+| B4【中】 | 验证码/会话存进程内存，多 worker 失效 | 落 `auth_codes` / `auth_sessions` 两张表（只存 SHA-256 摘要），多 worker 与重启后仍有效 |
+| B5【中】 | CORS 默认 `*` | 保留演示默认值，README 增加「上线前必改」清单 |
+| B6【低】 | 金额上限 90 万亿元脱离业务 | 收紧到 `MAX_AMOUNT_YUAN = 10_000_000`（1000 万元）；流水/预算/Agent 设预算三处入参共用，DAO 写入路径再加一道 `checked_amount_cents`（覆盖解析自动入库与脚本灌数据） |
+| W1【低】 | Excel 导入不认自定义类别，整批拒绝 | 导入时合并账本自定义类别；未知类别降级「其他」并在响应 `warnings` 里点名行号 |
+| W2【低】 | `parser.py` 裸 `except Exception` 无日志 | 保留降级行为，补 `logger.exception` / `logger.warning` 留痕 |
+| T1【中】 | 本地 `*_1.py` 陈旧副本被 pytest 收集，3 个假失败 | 删除本地重复副本；`pytest.ini` + 根/`tests` 的 `collect_ignore_glob` 排除 `*_1.py` |
+| T2【中】 | `auth.py` / `meta.py` 无测试 | 新增 `tests/test_auth.py`、`tests/test_meta.py`，并补 `tests/test_audit_fixes_2026_12_05.py` 回归上述全部修复 |
 
 ### 7.1 第二周新增（2026-11-25）
 

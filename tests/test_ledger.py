@@ -67,11 +67,16 @@ def test_confirm_once_idempotent(conn):
 
 def test_upgrade_legacy_sqlite_and_reopen(conn):
     """旧库没有确认凭据或提醒表，启动补建后原流水和预算仍可读。"""
+    import os
     import tempfile
-    from contextlib import closing
+    from contextlib import closing, suppress
 
-    with tempfile.TemporaryDirectory() as directory:
-        path = f"{directory}/legacy.sqlite"
+    # 用「临时根目录下的一个文件」而不是「临时子目录」：部分受限环境（开启文件
+    # 沙箱的机器）只允许在临时根目录建文件，子目录里连库都打不开；清理失败
+    # 也不该把一条功能用例判红——断言全部在 try 里完成。
+    handle, path = tempfile.mkstemp(prefix="legacy-ledger-", suffix=".sqlite")
+    os.close(handle)
+    try:
         with closing(dao.connect(path)) as old:
             conn.backup(old)
             old.executescript("DROP TABLE notifications; DROP TABLE draft_confirmations;")
@@ -91,6 +96,10 @@ def test_upgrade_legacy_sqlite_and_reopen(conn):
             records = dao.query_records(reopened)
             assert len(records) == 2
             assert sum(row["amount_cents"] for row in records) == 5215
+    finally:
+        for suffix in ("", "-wal", "-shm"):
+            with suppress(OSError):
+                os.unlink(f"{path}{suffix}")
 
 
 def test_confirm_once_conflict(conn):

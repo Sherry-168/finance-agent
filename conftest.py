@@ -22,6 +22,12 @@ import os
 import tempfile
 import uuid
 
+# 只收集正式测试文件：本地经常出现 `test_xxx_1.py` 这类「复制一份再改」的陈旧副本
+# （被 .gitignore 忽略、不在仓库里），文件名仍匹配 test_*.py，会被 pytest 收进来，
+# 用过期断言把全量测试拖红——审计时 `546 passed, 3 failed` 的 3 个失败全部来自这种副本。
+# pytest.ini 只能按目录忽略，通配排除必须写在这里（相对本 conftest 所在目录）。
+collect_ignore_glob = ["*_1.py", "tests/*_1.py"]
+
 # 直接放在系统临时目录的**第一层**（不建子目录）：某些受限环境只给临时根目录
 # 授予「建文件」权限，子目录里反而写不进去。
 _DB_FILE = os.path.join(tempfile.gettempdir(), f"finance-agent-test-{uuid.uuid4().hex[:8]}.db")
@@ -59,7 +65,16 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.core.db import get_connection, init_database  # noqa: E402
 from app.main import app  # noqa: E402
 
-_BUSINESS_TABLES = ("records", "budgets", "notifications", "sessions", "draft_confirmations")
+_BUSINESS_TABLES = (
+    "records",
+    "budgets",
+    "notifications",
+    "sessions",
+    "draft_confirmations",
+    # 登录态也落库了（第三周），用例之间必须清干净，否则 token / 验证码会互相串
+    "auth_codes",
+    "auth_sessions",
+)
 
 
 @pytest.fixture(scope="session")

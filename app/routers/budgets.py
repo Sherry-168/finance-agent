@@ -18,7 +18,7 @@ from app.core.response import ApiError, PARAM_ERROR, ok
 from app.services.draft import refresh_notifications
 from db import dao
 from logic.classify import is_valid_category
-from logic.money import cents_to_yuan, yuan_to_cents
+from logic.money import MAX_AMOUNT_YUAN, cents_to_yuan, yuan_to_cents
 
 router = APIRouter(prefix="/budgets", tags=["budgets"])
 
@@ -31,7 +31,7 @@ class BudgetRequest(BaseModel):
 
     month: str = Field(..., description="YYYY-MM")
     category: str | None = Field(None, description="默认或账本自定义类别；null/空串表示总额预算")
-    amount: float = Field(..., ge=0.01, le=90_000_000_000_000, allow_inf_nan=False, description="预算金额（元）")
+    amount: float = Field(..., ge=0.01, le=MAX_AMOUNT_YUAN, allow_inf_nan=False, description="预算金额（元）")
 
 
 def _check_month(month: str | None) -> str:

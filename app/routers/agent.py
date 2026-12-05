@@ -39,7 +39,7 @@ from app.services.draft import (
 )
 from db import dao
 from logic.classify import known_categories
-from logic.money import cents_to_yuan, yuan_to_cents
+from logic.money import MAX_AMOUNT_YUAN, cents_to_yuan, yuan_to_cents
 from logic.query_parser import CATEGORY_ALIASES
 
 router = APIRouter(prefix="/agent", tags=["agent"])
@@ -157,7 +157,7 @@ def _budget_reply(conn: Any, message: str) -> dict[str, Any]:
         return {"intent": "budget", "reply": exc.message, "draft": None, "table": []}
     category = _extract_budget_category(message)
     amount = _extract_amount_yuan(_BUDGET_MONTH_RE.sub("", message))
-    if amount is None or not 0.01 <= amount <= 90_000_000_000_000:
+    if amount is None or not 0.01 <= amount <= MAX_AMOUNT_YUAN:
         return {
             "intent": "budget",
             "reply": "要设多少呢？比如「给餐饮设 500 预算」或「这个月总预算 3000」。",

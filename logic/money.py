@@ -6,6 +6,11 @@ from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
+# 单笔金额 / 单月预算的业务上限（元）。原值 90_000_000_000_000（90 万亿元）虽然
+# 不会算错，但完全脱离业务实际，误输入一个天文数字也会被当成合法输入；收紧到
+# 1000 万元，已覆盖个人记账与演示的所有用例，超限直接回 1001。
+MAX_AMOUNT_YUAN = 10_000_000
+
 
 def yuan_to_cents(amount) -> int:
     """把「元」转成「分」。接受 int / float / str，如 25 -> 2500、25.5 -> 2550、'25.50' -> 2550。"""
