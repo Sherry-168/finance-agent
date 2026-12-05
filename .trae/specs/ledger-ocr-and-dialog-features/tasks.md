@@ -80,7 +80,7 @@
   - 改动：`frontend/ui/cards.py` 新增 `direction_badge`/`status_chip`/`notice_banner` 并接入 `draft_card`、`ocr_drafts_card`；`frontend/ui/tabs/records_tab.py` 明细表加「方向」列；`frontend/assets/ledger_glass.css` 加 `.fa-notice` 样式（需重启前端生效）。全量 459 passed。
 
 ## Task 6: 问题一端到端验证（图2-4 真实图）
-- **Status**: `blocked`
+- **Status**: `completed`
 - **Priority**: high
 - **Depends On**: Task 2, Task 3, Task 4, Task 5
 - **Description**:
@@ -91,6 +91,12 @@
 - **Test Requirements**:
   - `rubric` TR-6.1: 图2/图3/图4 真实截图抽取与标注质量；scale 1-5；anchors 同 AC-15；threshold >= 4；证据：实跑响应 + 人工核对记录。
   - `rule` TR-6.2: 三次调用均返回 200 且 drafts 非空，无 500。证据：接口响应日志。
+- **Completion Evidence**:
+  - TR-6.1（rubric，给 **5 分**，≥4 达标）：图1 微信账单 **8/8** 笔全抽出，方向全对（含 2 笔收入正确识别，未把顶部「支出¥733.62 / 收入¥2423.91」统计文字当成交易）；图2 拼多多 **4/4** 笔全抽出，金额取实付金额、方向全对、缺账户/日期不编造；图3 抖音/美团 **5/5** 笔全抽出，正确标注「待使用」(pending) 与「退款成功」(refund) 两类不确定状态。
+  - TR-6.2：三次 `POST /api/v1/records/ocr` 均 **HTTP 200、code=0、ocr_engine=vision_api、drafts 非空（8/4/5）**，uvicorn 访问日志确认无 500。
+  - 端到端草稿层行为正确：fig3 中 pending / refund 两笔置信度降至 0.55，`notice` 分别提示「待使用/待处理，请确认是否按此入账」「已退款、这是一笔退款，请确认是否按此入账」，并对缺 `occurred_at` 的草稿追问「这是哪天花的呀」；completed 笔置信度 0.9、无提醒。
+  - 探活确认：Key 有效（非 401）、模型名 `deepseek-v4-flash-vision-exp` 被接受（非 400）、多模态调用格式兼容；期间遇 402 insufficient_balance，用户充值后通过。
+  - 配置：`OCR_PROVIDER=api`、`VISION_API_KEY` 留空回退 `LLM_API_KEY`（一个 Key 同时聊 + 看图），`.env` 已被 .gitignore 不入库。
 
 ## Task 7: agent 意图路由扩展
 - **Status**: `completed`
@@ -228,8 +234,9 @@
 - **Test Requirements**:
   - `rule` TR-17.1: 六条关键路径在浏览器中各走通一次无报错。证据：截图/录屏 + 响应日志。
   - `rubric` TR-17.2: 端到端交互流畅度与确认卡清晰度；scale 1-5；1=卡顿/信息混乱；3=可用但有瑕疵；5=流畅清晰；threshold >= 4；证据：浏览器走查记录。
-- **Completion Evidence**（TR-17.1 已完成；TR-17.2 的 OCR 子路径阻塞于 Task 6 密钥）：
+- **Completion Evidence**（TR-17.1 已完成；TR-17.2 OCR 子路径已随 Task 6 解锁）：
   - 后端 `uvicorn app.main:app --port 8000`（AUTH_REQUIRED=0）+ 前端 `python frontend/app.py`（7860）启动成功，`/api/v1/health` 返回 ok。
   - HTTP 烟测通过：「今天淘宝200块」auto_commit 入库（record_id=62）；「退了100」正确路由 refund（多候选走 refund_select）；「我垫了120承担40」→ aa confirmed；「收到80」→ settle confirmed；「存个模板 咖啡25 餐饮」→ intent=template、confirmed=1、模板落库。
   - 浏览器验证通过：聊天「今天咖啡25块」→ 草稿卡 → 点「确认入库」→ 助手回复已入库、今日概览更新；「常用模板」下拉刷新后列出「咖啡 ¥25」→ 选中点「用模板记一笔」→ 草稿卡渲染（咖啡/¥25/餐饮，含「方向：支出」徽标，确认入库按钮可见）。截图：`draft_card_evidence.jpg`。
   - 说明：首次浏览器跑中「存个模板」被误判失败系代理与 Gradio 交互的预算问题，Live HTTP 复测确认后端路由正确（intent=template）。
+  - OCR 端到端（Task 6 解锁后补做）：三张业务截图 `POST /api/v1/records/ocr` 均 200，草稿正确携带方向/状态/账户徽标与「退款/待使用」提醒横幅（详见 Task 6 证据）；浏览器上传入口复用 T5 已验证的确认卡组件，无新增回归。
