@@ -79,6 +79,23 @@
 | 两个前端页面 / `/config` / 本地图片资源 | PASS（手机页含 `ledger-layout` / `ledger-phone`） |
 | 重建 backend 后读回账本 | PASS |
 
+### 评审视角复验：干净克隆 + 空 `.env`（2026-12-05）
+
+不依赖开发机残留，按评委流程从 `main` 重新克隆（183 个文件），只 `cp .env.example .env`（**不填任何 Key**）：
+
+| 项 | 结果 |
+|---|---|
+| 全量测试 | 440 passed |
+| `scripts/check_repository.py --history` | PASS（扫描 703 个历史 blob，无真实 Key） |
+| 交付冒烟 seed（文本 / 确认 / 确认重试 / Excel / 查询 / 统计 / 预算 / 提醒 / 演示隔离） | PASS |
+| 后端边界探测 19 项 | 全 PASS |
+| 重启后端后数据仍在 | PASS |
+
+边界探测覆盖：确认幂等（同一 `draft_id` 两次返回同一流水）、负数 / 零金额 / 非法日期被拒绝、`size` 超上限拒绝、删除不存在记录返回错误、预算重复写覆盖而非叠加、统计 summary / trend / by-category、Excel 拒 `.csv` 与空文件、OCR 拒空文件、**无 LLM Key 仍走规则解析**、**无语音 Key 返回明确错误而非 500**、自然语言查账返回结果。
+
+一个容易讲错的点：确认入账接口是 `POST /api/v1/records` 并带 `draft_id`，**没有** `/records/confirm` 这个路由；重复提交同一 `draft_id` 幂等。
+
+
 ### 语音与 Dify 复核（2026-12-05）
 
 - **语音（百炼 `qwen3-asr-flash`，chat 协议）已端到端实测**：新 Key 在 `compatible-mode` 鉴权通过
