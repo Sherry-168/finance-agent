@@ -216,6 +216,7 @@ logic/            金额、分类、查询解析、预算、统计与分析
 frontend/         桌面 / 手机启动入口、共用组件、随仓库分发的图片与 CSS
 config/           八大类别配置
 scripts/          自检、导入、仓库检查与源码打包
+fixtures/         固定测试数据：示例账单、双月账本、小票图片与标注
 tests/            回归测试及 OCR 测试图片
 docs/             API、数据库、工程设计、验收记录与团队协作记录
 data/             运行时数据库目录及已有样例账单，个人数据不入 Git
@@ -225,7 +226,10 @@ docker-compose.yml 后端、桌面、可选手机服务与数据挂载
 ```
 
 根目录 `agent.py` / `agent_query.py` / `main.py` 保留兼容导入与启动入口。
-`load_two_month_ledger.py`、`test_two_month_ledger.py` 和已有账本 / 小票夹具用于测试与团队交接，不属于可随意删除的重复文件。
+`fixtures/` 存放测试与团队交接用的固定数据：`demo_bills.csv`（示例账单）、`two_month_ledger.json`（双月账本）、
+`load_two_month_ledger.py`（灌库脚本）、`demo_parse_cases.json`（解析用例）、`sample_annotations.md` /
+`three_receipts.md`（小票标注）以及 `fixtures/receipts/` 下三张小票图片。它们被测试与 `demo` 接口直接引用，
+不属于可随意删除的重复文件。
 
 ## 团队分工
 

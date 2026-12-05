@@ -30,7 +30,7 @@ from pathlib import Path
 
 from db import dao
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]  # 仓库根（本文件在 fixtures/ 下）
 LEDGER_PATH = Path(__file__).resolve().parent / "two_month_ledger.json"
 
 
