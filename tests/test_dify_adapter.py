@@ -245,3 +245,19 @@ def test_provider_switch_reads_config(monkeypatch):
     monkeypatch.setattr(config, "DIFY_API_KEY", "app-xxx")
     assert config.parser_provider() == "dify"
     assert config.llm_ready() is True
+
+
+def test_midnight_datetime_normalized_to_date():
+    """Dify 真实返回「2026-12-04 00:00:00」，契约只要日期时要收敛掉零点。"""
+    fields = parser._normalize_llm_fields(
+        {"amount": 32, "category": "交通", "occurred_at": "2026-12-04 00:00:00"}
+    )
+    assert fields["occurred_at"] == "2026-12-04"
+
+
+def test_datetime_with_time_is_preserved():
+    """小票场景需要时分，非零点不能被吞掉。"""
+    fields = parser._normalize_llm_fields(
+        {"amount": 20, "category": "餐饮", "occurred_at": "2026-11-20 14:30"}
+    )
+    assert fields["occurred_at"] == "2026-11-20 14:30"

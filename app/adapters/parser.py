@@ -288,6 +288,11 @@ def _normalize_llm_fields(payload: dict[str, Any]) -> dict[str, Any] | None:
                 dt.datetime.fromisoformat(occurred_at)
             except ValueError:
                 occurred_at = None
+            else:
+                # Dify 常返回「2026-12-04 00:00:00」；当天零点统一收敛成日期，
+                # 与契约（YYYY-MM-DD 或 YYYY-MM-DD HH:MM）保持一致，前端展示也干净。
+                if occurred_at.endswith((" 00:00:00", "T00:00:00")):
+                    occurred_at = occurred_at[:10]
         else:
             occurred_at = _extract_date(occurred_at)
     else:
