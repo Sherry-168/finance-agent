@@ -27,7 +27,7 @@ jobs:
       - name: Check release files and compile sources
         run: |
           python scripts/check_repository.py
-          python -m compileall -q app db logic scripts frontend main.py agent.py agent_query.py load_two_month_ledger.py
+          python -m compileall -q app db logic scripts frontend tests fixtures/load_two_month_ledger.py main.py agent.py agent_query.py
       - name: Unit and API regression tests
         run: python -m pytest -q -p no:cacheprovider
       - name: Core logic selfcheck

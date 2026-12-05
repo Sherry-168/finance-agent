@@ -26,7 +26,7 @@
 
 ## 二、OCR 样本（三笔小票）
 
-图片位于仓库根目录，识别期望见 `fixtures/three_receipts.md`。
+图片位于 `fixtures/receipts/`，识别期望见 `fixtures/three_receipts.md`。
 
 | 图片 | 商户 | 正确金额（实收） | 正确时间 | 正确类别 | 拆分笔数 | 引擎 |
 |---|---|---|---|---|---|---|

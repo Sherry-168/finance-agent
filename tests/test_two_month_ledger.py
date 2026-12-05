@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-FIXTURES = Path(__file__).resolve().parent
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 LEDGER = json.loads((FIXTURES / "two_month_ledger.json").read_text(encoding="utf-8"))
 
 
@@ -73,7 +73,7 @@ def test_load_case_populates_isolated_db():
     """加载脚本把 case 灌进临时库，user_id 隔离，confirmed=1，金额单位为分。"""
     import sys
 
-    sys.path.insert(0, str(FIXTURES.parent))
+    sys.path.insert(0, str(FIXTURES))
     from load_two_month_ledger import load_case
 
     conn = sqlite3.connect(":memory:")

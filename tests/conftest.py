@@ -4,8 +4,8 @@
 但根 conftest 会先被导入，`app.core.config` 在导入时就已经读走了根级的 `DB_PATH`，
 所以这里再改环境变量实际不生效，只会让人误以为改这个文件就能换库。
 
-现在只保留根级配置，`pytest tests` 与 `pytest`（含根级
-`test_two_month_ledger.py`）都会自动继承根 conftest 的 `client` / `api` / `conn` 夹具。
+现在只保留根级配置，`pytest tests`（含 `tests/test_two_month_ledger.py`）会自动继承根 conftest 的
+`client` / `api` / `conn` 夹具。
 """
 
 # 本地 `*_1.py` 陈旧副本（不在仓库、被 gitignore）文件名仍匹配 test_*.py，

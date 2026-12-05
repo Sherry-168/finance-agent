@@ -1,7 +1,7 @@
 # 三笔小票交接样例（江为 → 四个开发方向共用）
 
 > 对应《五人分工与验收计划》§1/§4/§5 的「上传三笔消费 → 改正一笔 → 确认」场景。
-> 图片位于仓库根目录：`receipt_coffee.png`、`receipt_metro.png`、`receipt_takeout_aigc_label.png`。
+> 图片位于 `fixtures/receipts/`：`receipt_coffee.png`、`receipt_metro.png`、`receipt_takeout_aigc_label.png`。
 > 金额单位统一为**元**，入库时由后端换算为分。以下期望值均为**实收金额**，不是小计/原价。
 
 ## 1. 三张小票的正确识别结果（整笔无需修改的基准）

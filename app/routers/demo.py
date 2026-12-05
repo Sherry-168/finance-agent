@@ -21,7 +21,7 @@ from logic.money import cents_to_yuan, yuan_to_cents
 
 router = APIRouter(prefix="/demo", tags=["demo"])
 
-SAMPLE_CSV = PROJECT_ROOT / "demo_bills.csv"
+SAMPLE_CSV = PROJECT_ROOT / "fixtures" / "demo_bills.csv"
 LEGACY_SAMPLE_CSV = PROJECT_ROOT / "data" / "sample_transactions.csv"
 
 # 演示预算：刻意覆盖 normal / warning / over 三态，方便答辩展示预警效果
@@ -37,7 +37,7 @@ def _read_sample_rows() -> list[dict[str, Any]]:
     """读取示例账单 CSV，返回可直接入库的记录列表（金额已转「分」）。"""
     csv_path = SAMPLE_CSV if SAMPLE_CSV.exists() else LEGACY_SAMPLE_CSV
     if not csv_path.exists():
-        raise ApiError(NOT_FOUND, "示例账单缺失：demo_bills.csv / data/sample_transactions.csv")
+        raise ApiError(NOT_FOUND, "示例账单缺失：fixtures/demo_bills.csv / data/sample_transactions.csv")
 
     records: list[dict[str, Any]] = []
     with csv_path.open(encoding="utf-8-sig", newline="") as handle:
