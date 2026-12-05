@@ -19,6 +19,7 @@ import mock
 from config import MOCK_FALLBACK  # noqa: F401  保留与周计划一致的降级开关说明
 from ui import cards as c
 from ui import charts
+from ui.reporting import build_insights
 
 _MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
@@ -262,6 +263,8 @@ def build_stats_tab() -> dict:
     gr.HTML(
         c.tip("所有金额与统计均由后端计算，页面只展示结果。")
     )
+
+    build_insights(month_input)
 
     stats_outputs = [metrics, pie_chart, trend_chart, pie_data, trend_data]
     stats_inputs = [month_input, days_input]
