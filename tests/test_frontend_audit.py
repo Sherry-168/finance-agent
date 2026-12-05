@@ -83,9 +83,9 @@ def test_budget_alert_opens_its_own_month(monkeypatch, category, expected_catego
     assert "查看明细" in alerts.banner_html([item])
     assert "查看明细" not in alerts.banner_html([{**item, "type": "anomaly"}])
 
-    def fetch(start, end, selected, page, size):
-        assert (start, end, selected, page, size) == (
-            "2028-02-01", "2028-02-29", expected_category, 1, 20,
+    def fetch(start, end, selected, page, size, show_deleted):
+        assert (start, end, selected, page, size, show_deleted) == (
+            "2028-02-01", "2028-02-29", expected_category, 1, 20, False,
         )
         return {"items": [], "page": 1, "pages": 1, "total": 0}, ""
 

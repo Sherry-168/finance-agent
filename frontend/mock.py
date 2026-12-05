@@ -166,8 +166,9 @@ def list_records(
     category: str | None = None,
     page: int = 1,
     size: int = 10,
+    deleted: bool = False,
 ) -> dict:
-    """模拟 GET /records：内存过滤 + 分页。"""
+    """模拟 GET /records：内存过滤 + 分页（演示数据无已撤销记录，deleted 仅作兼容）。"""
     _seed_records()
     items = list(_MOCK_RECORDS)
     if start:

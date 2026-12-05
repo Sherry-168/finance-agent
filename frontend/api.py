@@ -424,9 +424,10 @@ def list_records(
     category: str | None = None,
     page: int = 1,
     size: int = 10,
+    deleted: bool = False,
     timeout: float | None = None,
 ) -> dict:
-    """GET /records —— 分页明细。"""
+    """GET /records —— 分页明细。deleted=true 只看已撤销记录。"""
     params = {"page": page, "size": size}
     if start:
         params["start"] = start
@@ -434,7 +435,19 @@ def list_records(
         params["end"] = end
     if category:
         params["category"] = category
+    if deleted:
+        params["deleted"] = "true"
     return normalize_records_page(request("GET", "/records", params=params, timeout=timeout), page, size)
+
+
+def undo_record(record_id: int, timeout: float | None = None) -> dict:
+    """POST /records/{id}/undo —— 撤销记录（软删除，可恢复）。"""
+    return request("POST", f"/records/{record_id}/undo", timeout=timeout) or {}
+
+
+def restore_record(record_id: int, timeout: float | None = None) -> dict:
+    """POST /records/{id}/restore —— 恢复已撤销的记录。"""
+    return request("POST", f"/records/{record_id}/restore", timeout=timeout) or {}
 
 
 def update_record(record_id: int, payload: dict) -> dict:
