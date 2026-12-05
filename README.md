@@ -45,6 +45,18 @@
 具体 API 可在启动后的 [接口文档](http://localhost:8000/docs) 查看。
 完整配置以 [.env.example](.env.example) 为准，直接依赖版本范围见 [后端依赖](requirements.txt)、[前端依赖](frontend/requirements.txt) 和 [OCR 依赖](requirements-ocr.txt)。
 
+### 架构简述
+
+一次请求从 Gradio 页面进入 `/api/v1`，逐层收敛：
+
+- `routers/`：只做参数校验、异常映射与统一响应，不写业务计算；
+- `services/draft.py`：串起「解析 → 草稿 → 确认入库」与多轮会话合并；
+- `adapters/`：隔离 LLM / Dify / 语音 / OCR，四种外部能力可替换、可降级（无 Key 走规则或本地 OCR）；
+- `logic/`：分类、统计、预算、消费差异归因等纯计算，全部用 Python；
+- `db/`：SQLite 连接、DDL 与迁移，金额统一以「分」存储。
+
+**模型只负责理解**（输出金额、类别、日期等结构化槽位），**算账、排序、占比、预算判断一律由 Python / SQL 计算**，所以同一问题不会因模型不同得到两个答案。数据流与取舍详见 [docs/engineering.md](docs/engineering.md)。
+
 ## 用 Docker 在另一台电脑启动
 
 准备 Git、Docker Engine / Docker Desktop 与 Docker Compose v2。Windows 使用 Docker Desktop 的 Linux 容器模式。首次构建需联网下载依赖，启动过程中不需要外部数据库服务。
