@@ -1,20 +1,56 @@
 /* The mobile launcher loads this layout after the shared theme. */
 
-/* These selectors target ancestors of .contain, so they stay outside @media. */
-html.ledger-phone .gradio-container,
+/* ------------------------------------------------------------------
+   满屏铺底：抹掉浏览器默认的 body 边距，让内容真正贴到屏幕四边。
+   高度统一走 JS 写入的 --ledger-vh（真实 innerHeight），
+   再以 100dvh 兜底，解决 iOS 地址栏伸缩导致的「底部留白 / 顶部灰条」。
+   ------------------------------------------------------------------ */
+html.ledger-phone,
+html.ledger-phone body {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    background: var(--fa-bg, #f7f4ff) !important;
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+}
+
+html.ledger-phone body {
+    position: fixed !important;
+    inset: 0 !important;
+    height: var(--ledger-vh, 100dvh) !important;
+}
+
+/* Gradio 默认给容器留了 padding / 最大宽度，手机端全部归零 */
+html.ledger-phone .gradio-container {
+    width: 100% !important;
+    max-width: none !important;
+    height: var(--ledger-vh, 100dvh) !important;
+    max-height: var(--ledger-vh, 100dvh) !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    overflow: hidden !important;
+}
+
 html.ledger-phone .gradio-container > .main,
 html.ledger-phone .gradio-container .contain,
 html.ledger-phone .gradio-container .contain > .column {
-    box-sizing: border-box;
-    max-width: none !important;
     width: 100% !important;
+    max-width: none !important;
+    height: 100% !important;
+    min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
 }
-html.ledger-phone .gradio-container {
-    height: 100vh !important;
-    height: 100dvh !important;
+
+/* These selectors target ancestors of .contain, so they stay outside @media. */
+html.ledger-phone .gradio-container .contain > .column {
+    box-sizing: border-box;
 }
+
 
 @media (max-width: 900px) {
     .ledger-shell .ledger-page .fa-toolbar button,
@@ -42,16 +78,28 @@ html.ledger-phone .gradio-container {
         width: 100% !important;
         max-width: 100% !important;
         box-sizing: border-box;
-        height: 100% !important;
-        padding: env(safe-area-inset-top, 0px) 0 var(--mobile-navigation-space) !important;
+        height: var(--ledger-vh, 100dvh) !important;
+        min-height: 0 !important;
+        padding: 0 0 var(--mobile-navigation-space) !important;
+        overflow: hidden !important;
+    }
+
+    /* 浏览器模式没有刘海，只有安装成 App（standalone）时才让出顶部安全区 */
+    @media (display-mode: standalone) {
+        .ledger-shell.ledger-shell {
+            padding-top: env(safe-area-inset-top, 0px) !important;
+        }
     }
 
     .ledger-shell .ledger-main.ledger-main {
         flex: 1 1 auto !important;
         width: 100% !important;
         min-width: 0 !important;
-        height: auto !important;
+        min-height: 0 !important;
+        height: 100% !important;
         margin: 0 !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch;
         padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px) !important;
         border: 0 !important;
         border-radius: 0 !important;
