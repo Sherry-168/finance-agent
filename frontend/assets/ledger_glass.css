@@ -815,6 +815,16 @@ footer {
     box-shadow: 0 1px 2px rgba(16, 74, 68, .06), 0 8px 20px rgba(16, 74, 68, .08) !important;
 }
 
+/* 头像改为与气泡顶部对齐（Gradio 默认 flow-end 会贴在气泡底部） */
+.fa-chat .message-row.with_avatar {
+    align-items: flex-start !important;
+}
+
+.fa-chat .message-row.with_avatar > .avatar-container {
+    align-self: flex-start !important;
+    margin-top: 4px !important;
+}
+
 /* Gradio 6 的 message 内部还嵌套一层 .panel-full-width。
    若不对内层复位，外层气泡规则会给它重复加 padding / 阴影，正文就被挤得显示不全。 */
 .fa-chat .message .message,
@@ -837,6 +847,12 @@ footer {
 /* Markdown 渲染已经把双换行切成 <p>，这里不能再用 pre-wrap，否则段落间多出空行 */
 .fa-chat .md.chatbot p {
     white-space: normal !important;
+}
+
+/* 聊天气泡正文：比 Gradio 默认 16px 略小，长对话更紧凑 */
+.fa-chat .md.chatbot,
+.fa-chat .md.chatbot p {
+    font-size: 14px !important;
 }
 
 .fa-chat .message p {
@@ -2877,24 +2893,32 @@ body:not(.fa-view-chat) #view-banner-slot{display:none!important}
 
 /* v3.16 修订：宽屏把记账台高度锁进首屏，输入栏贴底且仍可见；
    窄屏（<1200px）例句按钮会折行，保留自然高度由页面滚动兜底。 */
-@media (min-width:1200px){
+@media (min-width:901px){
   /* 不能用 body.fa-view-chat，也不能用 :has()（当前 Edge 不支持）。
      由 PLACE_BANNER_JS 给 .fa-app-shell 加 fa-view-chat-shell 类后再命中。
      右栏草稿卡内容会把记账台撑到 670px，左栏被迫等高才留下大片空白；
      这里按视口给记账台定高，左栏消息区 flex 吃掉剩余空间、输入栏贴底，
-     右栏改为内部滚动，今日概览仍可滚到。 */
+     右栏改为内部滚动，今日概览仍可滚到。
+     v4.6：阈值从 1200px 下调到 901px —— 1100~1199 这类窄桌面窗口原先
+     记账台不定高，草稿卡把输入栏顶到首屏之外，滚动后才能看到。 */
   .fa-view-chat-shell .fa-main-tabs{flex:0 0 auto!important}
   /* Gradio 的 .column 默认 flex-wrap:wrap，空间不足会把输入栏换到「第二列」顶部与消息区重叠 */
   .fa-view-chat-shell .fa-chat-main{flex-wrap:nowrap!important;overflow:hidden!important}
-  .fa-view-chat-shell .fa-chat-console{height:clamp(400px,calc(100vh - 441px),860px)!important;align-items:stretch!important}
+  /* v4.7：下限从 400px 降到 320px。
+     窗口较矮（如 1366×768 笔记本，视口约 650px）时，400px 下限会让
+     记账台整体超出首屏，输入栏被挤出可视区。随视口收缩后输入栏始终可见。 */
+  .fa-view-chat-shell .fa-chat-console{height:clamp(320px,calc(100dvh - 400px),860px)!important;align-items:stretch!important}
   .fa-view-chat-shell .fa-chat{height:auto!important;min-height:140px!important;max-height:none!important;flex:1 1 auto!important;overflow-y:auto!important}
   .fa-view-chat-shell .fa-confirm-col{flex-wrap:nowrap!important;overflow-y:auto!important;scrollbar-width:thin!important}
   .fa-view-chat-shell .fa-confirm-col::-webkit-scrollbar{width:5px!important}
 }
 /* 矮屏：flex 分配在 380px 记账台里会把输入栏挤回顶部，直接定高避免溢出 */
-@media (min-width:1200px) and (max-height:820px){
+@media (min-width:901px) and (max-height:820px){
   .fa-view-chat-shell .fa-chat{height:140px!important;min-height:140px!important;flex:0 0 auto!important}
 }
+
+/* v4.7 · 窄屏（≤900px）对话列定高的规则放在文件末尾，原因见文件最后的 v4.8 段：
+   后面的 `.ledger-shell .ledger-center.ledger-center{height:auto}` 会覆盖这里。 */
 
 /* ==================================================================
    v3.17 侧栏：与效果图对齐（全部菜单一屏可见）
@@ -7313,5 +7337,34 @@ body{
     .ledger-shell .ledger-main.ledger-main{
         height:auto!important;
         width:100%!important;
+    }
+}
+
+/* v4.6 · 输入栏贴底由 @media (min-width:901px) 里的记账台定高 + flex 实现，
+   不再使用 position:sticky（父容器高度有限，滚动范围几乎为零，且会浮起 10px 露出缝隙）。 */
+
+/* ==================================================================
+   v4.8 · 窄屏对话列定高（放在文件末尾）
+   .fa-chat-main 同时带 .ledger-center，文件后段有
+   `.ledger-shell .ledger-center.ledger-center{height:auto!important}`，
+   优先级更高且位置更靠后，所以这里用同等优先级并置于文件末尾覆盖它。
+   效果：消息区在列内滚动，输入栏始终贴在可视区内的列底部。
+   ================================================================== */
+@media (max-width:900px){
+    .ledger-shell .fa-chat-main.fa-chat-main{
+        /* 331px = 顶部占位 264px + 底部 62px 导航 + 边距（390×844 / 390×600 实测） */
+        height:calc(100dvh - 331px)!important;
+        min-height:260px!important;
+        max-height:none!important;
+        flex-wrap:nowrap!important;
+        overflow:hidden!important;
+    }
+    /* flex-basis 0 + min-height 0 才能真正压缩消息区，否则内容撑高后输入栏被挤出父容器 */
+    .ledger-shell .fa-chat-main.fa-chat-main > .fa-chat.fa-chat{
+        flex:1 1 0!important;
+        height:auto!important;
+        min-height:0!important;
+        max-height:none!important;
+        overflow-y:auto!important;
     }
 }

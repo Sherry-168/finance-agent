@@ -13,7 +13,7 @@ from ui.cards import category_icon, category_label, format_yuan
 GREETING = (
     "你好，我是记账助手。说一句话就能记账，比如「昨天打车 32 块」；"
     "也能直接问我「上个月吃饭花了多少」。\n\n"
-    "信息不全时我会反问你，补齐后在右侧确认卡核对入库。"
+    "信息不全时我会反问你，补齐后在下方确认卡核对入库。"
 )
 
 
@@ -49,7 +49,7 @@ def draft_summary(draft: dict) -> str:
     if missing:
         lines.append(f"待补充字段：{'、'.join(missing)}")
 
-    return "已解析为草稿（**尚未入库**）：\n\n- " + "\n- ".join(lines) + "\n\n请在右侧确认卡核对，可直接修改字段后入库。"
+    return "已解析为草稿（**尚未入库**）：\n\n- " + "\n- ".join(lines) + "\n\n请在下方确认卡核对，可直接修改字段后入库。"
 
 
 def _signed(value) -> str:
