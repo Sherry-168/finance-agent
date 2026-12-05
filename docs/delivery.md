@@ -87,9 +87,11 @@
   草稿为金额 `32.00`、类别「交通」、日期「昨天」，`asr_engine=cloud`。
 - 静音探活（`scripts/check_asr.py`）返回 `engine=cloud`，说明鉴权与协议都正确；静音内容为
   「嗯。」属模型对空音频的正常反应，不代表识别质量。
-- **Dify 仍未通过**：现有 `DIFY_API_KEY` 调用 `/workflows/run` 返回 401（`check_dify.py` 可复现）。
-  需要重新创建密钥或确认应用类型为 Workflow；在此之前 `LLM_PROVIDER=openai` 或规则解析可用，
-  不影响记账主流程。
+- **Dify 已接入并实测**：`DIFY_BASE_URL=https://api.dify.ai/v1`，工作流返回 JSON 数组，
+  后端按验收口径取首条并归一化；`POST /records/parse` 返回
+  `amount 32.00 / 交通 / 2026-12-04`，`parser_engine=dify`；多轮追问（打车 → 32 块 → 昨天）
+  在 Dify 分支同样能拼成一笔。Dify 返回的「2026-12-04 00:00:00」会收敛成日期，
+  非零点保留时分（小票场景）。校验命令：`python scripts/check_dify.py`。
 
 
 ## 交付边界
