@@ -21,11 +21,22 @@ def test_local_receipt_paid_total_avoids_double_counting():
     items = parse_lines(['瑞幸咖啡', '2026-11-20', '拿铁 25.00', '合计 25.00', '优惠 5.00', '实付 20.00'])
     assert len(items) == 1 and items[0]['amount'] == 20
     assert items[0]['occurred_at'] == '2026-11-20'
+    assert items[0]['merchant'] == '瑞幸咖啡'
 
 def test_local_receipt_multiple_items_without_total():
     from app.adapters.local_ocr import parse_lines
     items = parse_lines(['2026-11-20', '咖啡 25.50', '地铁 8.00'])
     assert [item['amount'] for item in items] == [25.5, 8]
+
+def test_local_receipt_uses_merchant_from_text_and_leaves_ambiguity_blank():
+    from app.adapters.local_ocr import parse_lines
+
+    for name in ("朝阳面馆", "杏花便利店"):
+        items = parse_lines(["支付凭证", f"商户名称：{name}", "实付 18.00"])
+        assert items[0]["merchant"] == name
+    assert parse_lines(["交易凭证", "拿铁 18.00"])[0]["merchant"] is None
+    assert parse_lines(["商户：甲店", "商户：乙店", "实付 18.00"])[0]["merchant"] is None
+
 
 def test_local_receipt_order_id_is_not_money():
     from app.adapters.local_ocr import parse_lines

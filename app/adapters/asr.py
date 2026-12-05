@@ -46,6 +46,7 @@ from app.core.config import (
 # 微信 / 手机录音常见后缀；ASR 云端只认后缀判断容器格式，没有后缀会被拒
 DEFAULT_SUFFIX = ".wav"
 _ALLOWED_SUFFIX = {".wav", ".mp3", ".m4a", ".aac", ".ogg", ".webm", ".amr", ".flac"}
+_AUDIO_MIME_TYPES = {"mp3": "audio/mpeg", "m4a": "audio/mp4"}
 
 
 class AsrError(RuntimeError):
@@ -130,7 +131,8 @@ def _audio_payload(audio: bytes, filename: str | None) -> tuple[str, str]:
     fmt = suffix.lstrip(".")
     encoded = base64.b64encode(audio).decode("ascii")
     if ASR_AUDIO_STYLE == "data_url":
-        return f"data:audio/{fmt};base64,{encoded}", fmt
+        mime_type = _AUDIO_MIME_TYPES.get(fmt, f"audio/{fmt}")
+        return f"data:{mime_type};base64,{encoded}", fmt
     return encoded, fmt
 
 
@@ -223,7 +225,9 @@ def _transcribe_cloud(audio: bytes, filename: str | None) -> str:
     """按 `ASR_PROTOCOL` 分派到对应协议实现（选错协议 → 404，是配置问题不是代码问题）。"""
     if ASR_PROTOCOL in ("chat", "omni"):
         return _transcribe_chat(audio, filename)
-    return _transcribe_openai(audio, filename)
+    if ASR_PROTOCOL == "openai":
+        return _transcribe_openai(audio, filename)
+    raise AsrError("ASR_PROTOCOL 无效，请选择 chat、omni 或 openai")
 
 
 def _transcribe_agent(audio: bytes, filename: str | None) -> str:

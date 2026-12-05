@@ -15,17 +15,34 @@ _META = re.compile(r"订单|单号|流水|电话|手机|卡号|优惠|折扣|找
 _PAID = re.compile(r"实付|实收|支付金额|付款金额|应付|应收|paid", re.I)
 _ACTUAL_PAID = re.compile(r"实付|实收|支付金额|付款金额|paid", re.I)
 _TOTAL = re.compile(r"合计|总计|总额|total", re.I)
+_MERCHANT_LABEL = re.compile(r"^\s*(?:商户(?:名称)?|店铺(?:名称)?|门店(?:名称)?|收款方)\s*(?:[:：]\s*|\s+)(\S.*?)\s*$")
+_SHOP_HEADER = re.compile(r"(?:门店|[分总旗舰]店|餐厅|饭店|面馆|超市|便利店|药房|药店|咖啡|商行|公司)(?:[（(][^()（）]{1,24}[）)])?$")
+_NON_MERCHANT = re.compile(r"小票|凭证|收据|交易|扫码|收银|欢迎|谢谢|微信支付|支付宝|云闪付")
 
 
 def is_available() -> bool:
-    return importlib.util.find_spec("rapidocr_onnxruntime") is not None
+    return all(importlib.util.find_spec(module) is not None for module in ("rapidocr", "onnxruntime"))
 
 
 @lru_cache(maxsize=1)
 def _engine():
-    from rapidocr_onnxruntime import RapidOCR
+    from rapidocr import RapidOCR
 
     return RapidOCR()
+
+
+def _merchant_name(lines: list[str]) -> str | None:
+    labeled = {match[1] for line in lines if (match := _MERCHANT_LABEL.match(line))}
+    if labeled:
+        if len(labeled) != 1:
+            return None
+        name = labeled.pop()
+        return name if 1 <= len(name) <= 80 and any(char.isalpha() for char in name) else None
+
+    header = next((line.strip() for line in lines if line.strip()), "")
+    if 3 <= len(header) <= 80 and not _NON_MERCHANT.search(header) and _SHOP_HEADER.search(header):
+        return header
+    return None
 
 
 def parse_lines(lines: list[str]) -> list[dict[str, Any]]:
@@ -33,9 +50,10 @@ def parse_lines(lines: list[str]) -> list[dict[str, Any]]:
     from logic.classify import classify
 
     date = next((value for line in lines if (value := _extract_date(line))), None)
+    merchant = _merchant_name(lines)
     candidates = []
     for line in lines:
-        if _META.search(line) or _extract_date(line) or re.search(r"退款|退回|收入|[-−]\s*\d", line):
+        if _MERCHANT_LABEL.match(line) or _META.search(line) or _extract_date(line) or re.search(r"退款|退回|收入|[-−]\s*\d", line):
             continue
         match = _MONEY.search(line)
         if not match:
@@ -50,7 +68,7 @@ def parse_lines(lines: list[str]) -> list[dict[str, Any]]:
         priority = 3 if _ACTUAL_PAID.search(line) else 2 if _PAID.search(line) else 1 if _TOTAL.search(line) else 0
         candidates.append((priority, {
             "amount": amount, "category": classify(" ".join(lines) if priority else line),
-            "merchant": None, "occurred_at": date,
+            "merchant": merchant, "occurred_at": date,
             "note": line + "（本地 OCR，请核对金额）",
         }))
     if not candidates:
@@ -65,9 +83,12 @@ def parse_lines(lines: list[str]) -> list[dict[str, Any]]:
 def recognize(image: bytes) -> tuple[str, list[dict[str, Any]]]:
     if not is_available():
         raise RuntimeError("本地 OCR 未安装，请运行 pip install -r requirements-ocr.txt")
-    detections, _ = _engine()(image)
+    result = _engine()(image)
+    if result.boxes is None or result.txts is None or result.scores is None:
+        return "", []
+    detections = zip(result.boxes, result.txts, result.scores)
     rows: list[tuple[float, float, list[tuple[float, str]]]] = []
-    for box, text, score in sorted(detections or [], key=lambda entry: min(p[1] for p in entry[0])):
+    for box, text, score in sorted(detections, key=lambda entry: min(p[1] for p in entry[0])):
         if float(score) < 0.5:
             continue
         y = sum(point[1] for point in box) / 4

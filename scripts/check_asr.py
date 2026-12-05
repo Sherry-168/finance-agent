@@ -76,12 +76,12 @@ def main(argv: list[str] | None = None) -> int:
     print("-" * 56)
 
     if ASR_PROVIDER == "mock":
-        print("✗ 当前是 mock（离线演示档），不会真的调用云端。")
+        print("[FAIL] 当前是 mock（离线演示档），不会真的调用云端。")
         print("  要验证真实识别，请把 .env 改成：ASR_PROVIDER=auto 并填 ASR_API_KEY")
         return 2
 
     if not has_asr_key() and ASR_PROVIDER != "agent":
-        print("✗ 未配置 ASR_API_KEY：语音接口会返回 2003（前端提示改用文本输入）")
+        print("[FAIL] 未配置 ASR_API_KEY：语音接口会返回 2003（前端提示改用文本输入）")
         print("  百炼配置：")
         print("    ASR_PROVIDER=auto")
         print("    ASR_API_KEY=sk-xxx")
@@ -90,22 +90,28 @@ def main(argv: list[str] | None = None) -> int:
         print("    ASR_MODEL=qwen3-asr-flash")
         return 2
 
-    audio = Path(argv[0]).read_bytes() if argv else _silence_wav()
-    label = argv[0] if argv else "0.5s 静音探活"
+    recording = Path(argv[0]) if argv else None
+    try:
+        audio = recording.read_bytes() if recording else _silence_wav()
+    except OSError as exc:
+        print(f"[FAIL] 无法读取音频：{exc}")
+        return 1
+    label = str(recording) if recording else "0.5s 静音探活"
 
     print(f"请求中（{label}，{len(audio)} bytes）…")
     try:
-        text, engine = asr.speech_to_text(audio, "probe.wav")
+        text, engine = asr.speech_to_text(audio, recording.name if recording else "probe.wav")
     except asr.AsrError as exc:
         message = str(exc)
-        print(f"✗ 调用失败：{message}")
+        if recording is None and message in ("语音识别服务返回了空文本", "语音识别返回空文本"):
+            print("[OK] 服务已响应，静音没有转写文本。")
+            return 0
+        print(f"[FAIL] 调用失败：{message}")
         print(f"  建议：{_hint(message)}")
         return 1
 
-    print(f"✓ 调用成功，engine={engine}")
-    print(f"✓ 转写结果：{text!r}")
-    if not text.strip():
-        print("  （静音得到空文本属正常；换成真实录音可看识别质量）")
+    print(f"[OK] 调用成功，engine={engine}")
+    print(f"[OK] 转写结果：{text!r}")
     return 0
 
 

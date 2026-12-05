@@ -169,8 +169,8 @@ cd frontend && python app.py
 | DIFY_INPUT_KEY | user_input | 工作流开始节点接收用户输入的变量名 |
 | ASR_PROVIDER | auto | `auto` 云端转写 / `agent` 调李语琛的 `speech_to_text` / `mock` 离线演示；**镜像内不含本地语音模型** |
 | ASR_PROTOCOL | chat | 协议：`chat` = `/chat/completions` + `input_audio`（**当前选用**：百炼 qwen3-asr-flash）/ `openai` = `/audio/transcriptions`（智谱 glm-asr）/ `omni` = 同 chat 另加指令并关深度思考（qwen3.8-omni-flash）。**选错会 404** |
-| ASR_AUDIO_STYLE | base64 | `input_audio.data` 的形态：`base64`（OpenAI 规范）/ `data_url`（部分网关要 `data:audio/...` 前缀） |
-| ASR_API_KEY | 空（回退 LLM_API_KEY） | 云端语音识别密钥；留空时 `/voice` 明确返回 2003 并提示改用文本输入 |
+| ASR_AUDIO_STYLE | data_url | 百炼 HTTP 接口使用 Base64 Data URL。支持裸 Base64 的其他网关可显式设为 `base64`。 |
+| ASR_API_KEY | 空 | 云端语音识别专用密钥；留空时 `/voice` 明确返回 2003 并提示改用文本输入 |
 | ASR_BASE_URL / ASR_MODEL | https://dashscope.aliyuncs.com/compatible-mode/v1 / qwen3-asr-flash | 团队选用百炼 compatible-mode；换智谱改 `https://open.bigmodel.cn/api/paas/v4` + `glm-asr` + `ASR_PROTOCOL=openai` |
 | ASR_MOCK_TEXT | 昨天打车 32 块 | `ASR_PROVIDER=mock` 时固定返回的演示转写文本 |
 | OCR_PROVIDER | local | `api` 走视觉模型（支持多笔）/ `dify` 走多模态工作流 / `mock` 离线演示返回固定两笔（`engine=mock`）/ `local` 使用可选 RapidOCR CPU 模型（先安装 `requirements-ocr.txt`），云端失败也会尝试本地识别 |
@@ -500,14 +500,13 @@ DIFY_INPUT_KEY=user_input                   # 必须等于工作流「开始节�
 没有总额时按商品行生成草稿；订单号、优惠、找零行排除。识别不到日期会要求补全。
 复杂长截图、优惠分摊和模糊照片需人工核对草稿，本地规则不承诺通用票据结构理解。
 
-依赖说明：当前选用带模型的 `rapidocr-onnxruntime` 1.4.x，便于离线评审。
-其上游现推荐新包 `rapidocr`（首次运行需要准备模型），后续升级应先验证离线部署与准确率。
+依赖使用 `rapidocr` 和 `onnxruntime`。商户优先从小票的「商户名称／店铺／收款方」字段提取，也会识别明确的店名抬头。没有可靠依据时保留空白。
 官方资料：https://rapidai.github.io/RapidOCRDocs/main/en/install_usage/rapidocr/install/
 
 
 Docker 构建默认 `INSTALL_LOCAL_OCR=1`，包含本地 OCR 及 OpenCV 所需系统库。
 如果只用云端识别，可在 `.env` 设 `INSTALL_LOCAL_OCR=0` 后重建；该模式下无 Key 无法真实识别图片。
 本次已在 Windows 与 Linux 容器完成回归，真实 OCR 和前后端 HTTP 链路已验证；详见 docs/audit-2026-12-03.txt。
-真实本地样例验证命令：`python scripts/smoke_local_ocr.py tests/fixtures/receipts/receipt.png`，使用临时数据库。
+真实本地样例验证命令：`python scripts/smoke_local_ocr.py tests/fixtures/receipts/receipt.png --amount 20 --date 2026-11-20 --merchant 瑞幸咖啡`，使用临时数据库。
 
 目前账本只支持支出；收入、存钱和退款语句会明确拒绝，防止被误计为支出。

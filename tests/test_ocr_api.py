@@ -81,7 +81,8 @@ def test_ocr_drafts_can_be_committed_one_by_one(api, monkeypatch):
     assert {item["source"] for item in page["items"]} == {"ocr"}
 
 
-def test_ocr_unavailable_returns_2002_with_hint(api):
+def test_ocr_unavailable_returns_2002_with_hint(api, monkeypatch):
+    monkeypatch.setattr(receipt.local_ocr, "is_available", lambda: False)
     body = _upload(api).json()
     assert body["code"] == 2002
     assert "文本输入" in body["message"]

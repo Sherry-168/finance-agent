@@ -1,12 +1,14 @@
 """Run real CPU OCR -> draft -> confirmed record on an isolated temporary DB.
 
 Usage: python scripts/smoke_local_ocr.py output/ocr/receipt.png
-Expected fixture: a receipt with paid amount 20 on 2026-11-20.
+Optional --amount, --date and --merchant verify known fields for a specific receipt.
 Install requirements-ocr.txt first. No model calls are mocked.
 """
 from __future__ import annotations
 
+import argparse
 import json
+import mimetypes
 import os
 from pathlib import Path
 import sys
@@ -14,7 +16,16 @@ import tempfile
 
 
 def main() -> None:
-    image = Path(sys.argv[1]).read_bytes()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("receipt", type=Path)
+    parser.add_argument("--amount", type=float)
+    parser.add_argument("--date")
+    parser.add_argument("--merchant")
+    args = parser.parse_args()
+    image = args.receipt.read_bytes()
+    content_type = mimetypes.guess_type(args.receipt.name)[0]
+    if not content_type or not content_type.startswith("image/"):
+        parser.error("请选择带图片扩展名的文件，如 .png 或 .jpg")
     root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(root))
     with tempfile.TemporaryDirectory(prefix="finance-ocr-") as temp:
@@ -27,15 +38,20 @@ def main() -> None:
 
         with TestClient(app) as client:
             response = client.post(
-                "/api/v1/records/ocr", files={"file": ("receipt.png", image, "image/png")}
+                "/api/v1/records/ocr", files={"file": (args.receipt.name, image, content_type)}
             ).json()
             assert response["code"] == 0, response
             data = response["data"]
             assert data["ocr_engine"] == "rapidocr", data
             assert len(data["drafts"]) == 1, data
             draft = data["drafts"][0]
-            assert draft["fields"]["amount"] == 20, draft
-            assert draft["fields"]["occurred_at"] == "2026-11-20", draft
+            for field, expected in (
+                ("amount", args.amount), ("occurred_at", args.date), ("merchant", args.merchant)
+            ):
+                if expected is not None:
+                    assert draft["fields"][field] == expected, draft
+            if draft["missing_fields"]:
+                parser.exit(1, f"已生成草稿，尚缺字段：{', '.join(draft['missing_fields'])}\n")
             assert client.get("/api/v1/records").json()["data"]["total"] == 0
             saved = client.post("/api/v1/records", json={
                 **draft["fields"], "draft_id": draft["draft_id"], "source": "ocr",
