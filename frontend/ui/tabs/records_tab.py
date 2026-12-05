@@ -22,6 +22,7 @@ from config import (
     PAGE_SIZE_CHOICES,
 )
 from ui import cards as c
+from ui.reporting import export_xlsx
 from ui.category_editor import build_category_editor
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -362,6 +363,13 @@ def build_records_tab() -> dict:
         manage_btn = gr.Button("管理", variant="secondary", scale=1, elem_classes=["fa-manage-btn"])
 
     bind_category_editor = build_category_editor()
+
+    with gr.Accordion('账单导出', open=False):
+        export_btn = gr.Button('按当前筛选导出 Excel')
+        export_file = gr.File(label='下载账单', interactive=False)
+        export_status = gr.Textbox(label='导出状态', interactive=False)
+        export_btn.click(export_xlsx, inputs=[start_input, end_input, category_input],
+                         outputs=[export_file, export_status])
 
     table = gr.Dataframe(
         headers=["ID", "消费时间", "金额 (¥)", "类别", "商户", "备注", "来源", "状态"],

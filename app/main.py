@@ -42,6 +42,7 @@ from app.routers import (
     voice,
 )
 from app.routers.auth import resolve_session
+from app.routers import reporting
 
 
 @asynccontextmanager
@@ -149,6 +150,7 @@ app.add_middleware(
 app.include_router(health.router, prefix=API_PREFIX)
 app.include_router(auth.router, prefix=API_PREFIX)
 app.include_router(records.router, prefix=API_PREFIX)
+app.include_router(reporting.router, prefix=API_PREFIX)
 app.include_router(agent.router, prefix=API_PREFIX)
 app.include_router(query.router, prefix=API_PREFIX)
 app.include_router(analysis.router, prefix=API_PREFIX)
