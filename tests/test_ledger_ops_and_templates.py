@@ -37,6 +37,31 @@ def test_undo_then_restore(api, conn):
     assert dao.get_record(conn, rid, include_deleted=True)["deleted"] == 0
 
 
+def test_list_deleted_filter_and_restore(api, conn):
+    """GET /records?deleted=true 只列已撤销；恢复后该记录回到活动列表。"""
+    active_id = _add(conn, amount_cents=1000, merchant="未撤销")
+    deleted_id = _add(conn, amount_cents=2000, merchant="已撤销")
+    api.post(f"/api/v1/records/{deleted_id}/undo")
+
+    default_page = api.get("/api/v1/records").json()["data"]
+    default_ids = {it["id"] for it in default_page["items"]}
+    assert active_id in default_ids
+    assert deleted_id not in default_ids
+    assert all(it.get("deleted") is False for it in default_page["items"])
+
+    deleted_page = api.get("/api/v1/records", params={"deleted": "true"}).json()["data"]
+    deleted_ids = {it["id"] for it in deleted_page["items"]}
+    assert deleted_id in deleted_ids
+    assert active_id not in deleted_ids
+    assert all(it.get("deleted") is True for it in deleted_page["items"])
+
+    api.post(f"/api/v1/records/{deleted_id}/restore")
+    after_deleted = api.get("/api/v1/records", params={"deleted": "true"}).json()["data"]
+    assert deleted_id not in {it["id"] for it in after_deleted["items"]}
+    after_active = api.get("/api/v1/records").json()["data"]
+    assert deleted_id in {it["id"] for it in after_active["items"]}
+
+
 def test_refund_links_expense(api, conn):
     rid = _add(conn, amount_cents=20000, category="购物", merchant="淘宝")
     r = api.post(f"/api/v1/records/{rid}/refund", json={"amount": 100}).json()

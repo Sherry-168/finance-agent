@@ -179,9 +179,10 @@ def list_records(
     category: str | None = Query(None, description="类别，省略表示全部"),
     page: int = Query(1, ge=1, description="页码，默认 1"),
     size: int = Query(10, ge=1, le=100, description="每页条数，默认 10"),
+    deleted: bool = Query(False, description="只看已撤销（软删除）记录"),
     conn: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """按时间/类别筛选分页返回明细，时间倒序。"""
+    """按时间/类别筛选分页返回明细，时间倒序。deleted=true 时只返回已撤销记录。"""
     end_exclusive = _exclusive_end(end)
     if start:
         try:
@@ -193,7 +194,8 @@ def list_records(
     category = dao.resolve_record_category(conn, category, user_id=DEFAULT_USER_ID) if category else None
 
     total = dao.count_records(
-        conn, start=start, end=end_exclusive, category=category, user_id=DEFAULT_USER_ID
+        conn, start=start, end=end_exclusive, category=category,
+        user_id=DEFAULT_USER_ID, deleted_only=deleted,
     )
     pages = max(1, (total + size - 1) // size)
     page = min(page, pages)
@@ -206,6 +208,7 @@ def list_records(
         page=page,
         size=size,
         user_id=DEFAULT_USER_ID,
+        deleted_only=deleted,
     )
 
     return ok(

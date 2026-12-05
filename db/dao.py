@@ -451,15 +451,18 @@ def query_records(
     user_id: str = DEFAULT_USER,
     direction: str | None = None,
     include_deleted: bool = False,
+    deleted_only: bool = False,
 ) -> list[dict[str, Any]]:
     """按条件查询流水，时间区间左闭右开 [start, end)，按时间倒序，可选分页。
 
     direction=None 表示不过滤方向（明细列表要展示收入/退款等所有方向）；
-    include_deleted=False 默认排除软删除记录。
+    include_deleted=False 默认排除软删除记录；deleted_only=True 只返回已撤销记录。
     """
     sql = "SELECT * FROM records WHERE user_id = ?"
     args: list[Any] = [user_id]
-    if not include_deleted:
+    if deleted_only:
+        sql += " AND deleted = 1"
+    elif not include_deleted:
         sql += " AND deleted = 0"
     if direction:
         sql += " AND direction = ?"
@@ -745,11 +748,14 @@ def count_records(
     user_id: str = DEFAULT_USER,
     direction: str | None = None,
     include_deleted: bool = False,
+    deleted_only: bool = False,
 ) -> int:
     """统计符合筛选条件的条数，口径与 query_records 完全一致（供分页 total/pages）。"""
     sql = "SELECT COUNT(*) AS total FROM records WHERE user_id = ?"
     args: list[Any] = [user_id]
-    if not include_deleted:
+    if deleted_only:
+        sql += " AND deleted = 1"
+    elif not include_deleted:
         sql += " AND deleted = 0"
     if direction:
         sql += " AND direction = ?"

@@ -56,10 +56,13 @@ def _rows(items: list) -> list:
     return rows
 
 
-def _fetch(start, end, category, page: int, size: int):
+def _fetch(start, end, category, page: int, size: int, show_deleted: bool = False):
     """请求明细分页；网络失败且 MOCK_FALLBACK 开启时降级本地数据。"""
     category_arg = None if category in (None, "", _ALL) else category
-    kwargs = dict(start=start or None, end=end or None, category=category_arg, page=page, size=size)
+    kwargs = dict(
+        start=start or None, end=end or None, category=category_arg,
+        page=page, size=size, deleted=bool(show_deleted),
+    )
     try:
         return api.list_records(**kwargs), ""
     except api.ApiError as exc:
@@ -77,7 +80,7 @@ def _page_info_html(result: dict | None, notice: str) -> str:
     return f'<div class="fa-section-desc">{text}</div>'
 
 
-def _query(start, end, category, size: int, page: int):
+def _query(start, end, category, size: int, page: int, show_deleted: bool = False):
     """统一查询入口：返回 (rows, page_info, status, page, items)。"""
     start = (start or "").strip()
     end = (end or "").strip()
@@ -92,7 +95,7 @@ def _query(start, end, category, size: int, page: int):
     if start_date and end_date and start_date > end_date:
         return [], _page_info_html(None, ""), c.tip("开始日期不能晚于结束日期。", kind="error"), page, []
 
-    result, notice = _fetch(start, end, category, page, size)
+    result, notice = _fetch(start, end, category, page, size, show_deleted)
     if result is None:
         return [], _page_info_html(None, ""), c.tip(f"查询失败：{notice}", kind="error"), page, []
 
@@ -108,33 +111,34 @@ def _query(start, end, category, size: int, page: int):
     return rows, _page_info_html(result, notice), status, int(result.get("page") or page), items
 
 
-def search_records(start, end, category, size: int, _page: int):
+def search_records(start, end, category, size: int, _page: int, show_deleted: bool = False):
     """查询按钮：回到第 1 页。"""
-    return _query(start, end, category, int(size), DEFAULT_PAGE)
+    return _query(start, end, category, int(size), DEFAULT_PAGE, show_deleted)
 
 
-def prev_page(start, end, category, size: int, page: int):
-    return _query(start, end, category, int(size), max(DEFAULT_PAGE, int(page or 1) - 1))
+def prev_page(start, end, category, size: int, page: int, show_deleted: bool = False):
+    return _query(start, end, category, int(size), max(DEFAULT_PAGE, int(page or 1) - 1), show_deleted)
 
 
-def next_page(start, end, category, size: int, page: int):
+def next_page(start, end, category, size: int, page: int, show_deleted: bool = False):
     # 越界页码由后端/ Mock 自动夹取合法页，无需前端判断
-    return _query(start, end, category, int(size), int(page or 1) + 1)
+    return _query(start, end, category, int(size), int(page or 1) + 1, show_deleted)
 
 
 def reset_filters():
     """重置筛选并重新加载。"""
-    return (*_query("", "", _ALL, DEFAULT_PAGE_SIZE, DEFAULT_PAGE), "", "", _ALL, DEFAULT_PAGE_SIZE)
+    return (*_query("", "", _ALL, DEFAULT_PAGE_SIZE, DEFAULT_PAGE, False), "", "", _ALL, DEFAULT_PAGE_SIZE, False)
 
 
 def load_row(evt: gr.SelectData, items: list):
-    """点击表格行 → 载入编辑区（等价于「修改」入口）。"""
+    """点击表格行 → 载入编辑区（等价于「修改」入口）。已撤销行显示「恢复」、隐藏「删除」。"""
     index = evt.index
     row = index[0] if isinstance(index, (list, tuple)) else index
     if not isinstance(row, int) or not (0 <= row < len(items)):
-        return gr.update(), gr.update(), gr.update(), gr.update(), gr.update(), gr.update(), c.tip("请先查询出明细后，再点击行载入。")
+        return gr.update(), gr.update(), gr.update(), gr.update(), gr.update(), gr.update(), c.tip("请先查询出明细后，再点击行载入。"), gr.update(), gr.update()
     item = items[row]
-    tip = c.tip(f"已载入记录 id {item.get('id')}，可修改后保存，或勾选确认后删除。")
+    is_deleted = bool(item.get("deleted"))
+    tip = c.tip(f"已载入记录 id {item.get('id')}。" + ("该记录已撤销，可点击「恢复记录」找回。" if is_deleted else "可修改后保存，或勾选确认后删除。"))
     return (
         item.get("id"),
         item.get("amount"),
@@ -143,12 +147,14 @@ def load_row(evt: gr.SelectData, items: list):
         item.get("occurred_at") or "",
         item.get("note") or "",
         tip,
+        gr.update(visible=is_deleted),
+        gr.update(visible=not is_deleted),
     )
 
 
-def _refresh_same_page(start, end, category, size: int, page: int):
+def _refresh_same_page(start, end, category, size: int, page: int, show_deleted: bool = False):
     """增删改成功后刷新当前页。"""
-    return _query(start, end, category, int(size), int(page or 1))
+    return _query(start, end, category, int(size), int(page or 1), show_deleted)
 
 
 def _as_int(value) -> int | None:
@@ -160,9 +166,9 @@ def _as_int(value) -> int | None:
     return result if result > 0 else None
 
 
-def save_record(record_id, amount, category, merchant, occurred_at, note, start, end, category_filter, size, page):
+def save_record(record_id, amount, category, merchant, occurred_at, note, start, end, category_filter, size, page, show_deleted: bool = False):
     """PUT /records/{id}：前端只做格式校验，金额口径以后端为准。"""
-    current = _refresh_same_page(start, end, category_filter, size, page)
+    current = _refresh_same_page(start, end, category_filter, size, page, show_deleted)
     record_id = _as_int(record_id)
     if record_id is None:
         return (c.tip("请先点击表格某一行载入要修改的记录。", kind="warn"), *current)
@@ -195,13 +201,13 @@ def save_record(record_id, amount, category, merchant, occurred_at, note, start,
 
     return (
         c.tip(f"记录 id {int(record_id)} 已保存修改。{f' {notice}' if notice else ''}", kind="ok"),
-        *_refresh_same_page(start, end, category_filter, size, page),
+        *_refresh_same_page(start, end, category_filter, size, page, show_deleted),
     )
 
 
-def remove_record(record_id, confirm_delete, start, end, category_filter, size, page):
+def remove_record(record_id, confirm_delete, start, end, category_filter, size, page, show_deleted: bool = False):
     """DELETE /records/{id}：必须勾选确认框（注意事项：不可逆）。"""
-    current = _refresh_same_page(start, end, category_filter, size, page)
+    current = _refresh_same_page(start, end, category_filter, size, page, show_deleted)
     record_id = _as_int(record_id)
     if record_id is None:
         return (c.tip("请先点击表格某一行载入要删除的记录。", kind="warn"), False, *current)
@@ -221,7 +227,31 @@ def remove_record(record_id, confirm_delete, start, end, category_filter, size, 
     return (
         c.tip(f"记录 id {int(record_id)} 已删除。{f' {notice}' if notice else ''}", kind="ok"),
         False,
-        *_refresh_same_page(start, end, category_filter, size, page),
+        *_refresh_same_page(start, end, category_filter, size, page, show_deleted),
+    )
+
+
+def restore_record_action(record_id, start, end, category_filter, size, page, show_deleted: bool = False):
+    """POST /records/{id}/restore：恢复已撤销记录，成功后刷新当前页。"""
+    current = _refresh_same_page(start, end, category_filter, size, page, show_deleted)
+    record_id = _as_int(record_id)
+    if record_id is None:
+        return (c.tip("请先点击已撤销的记录。", kind="warn"), *current)
+    notice = ""
+    try:
+        api.restore_record(int(record_id))
+    except api.ApiError as exc:
+        if api.should_fallback(exc):
+            try:
+                mock.restore_record(int(record_id))
+            except AttributeError:
+                pass
+            notice = mock.NOTICE
+        else:
+            return (c.tip(f"恢复失败：{exc.message}", kind="error"), *current)
+    return (
+        c.tip(f"记录 id {int(record_id)} 已恢复。{f' {notice}' if notice else ''}", kind="ok"),
+        *_refresh_same_page(start, end, category_filter, size, page, show_deleted),
     )
 
 
@@ -264,9 +294,9 @@ def pick_rows(evt: gr.SelectData, items: list, managed: bool, picked: list):
     )
 
 
-def batch_update(picked, items, amount, category, merchant, occurred_at, note, start, end, category_filter, size, page):
+def batch_update(picked, items, amount, category, merchant, occurred_at, note, start, end, category_filter, size, page, show_deleted: bool = False):
     """批量更正：只把用户改动过的字段写入每条选中记录，逐条调用 PUT。"""
-    current = _refresh_same_page(start, end, category_filter, size, page)
+    current = _refresh_same_page(start, end, category_filter, size, page, show_deleted)
     selected = [items[i] for i in (picked or []) if isinstance(i, int) and 0 <= i < len(items or [])]
     if not selected:
         return (c.tip("请先在「管理」模式下选择记录。", kind="warn"), *current)
@@ -307,12 +337,12 @@ def batch_update(picked, items, amount, category, merchant, occurred_at, note, s
         c.tip(f"已批量更正 {len(selected) - len(failed)} 条记录。{f' {notice}' if notice else ''}", kind="ok")
         if not failed else c.tip(f"以下记录修改失败：{', '.join(failed)}", kind="error")
     )
-    return (tip, *_refresh_same_page(start, end, category_filter, size, page))
+    return (tip, *_refresh_same_page(start, end, category_filter, size, page, show_deleted))
 
 
-def batch_delete(picked, items, confirm, start, end, category_filter, size, page):
+def batch_delete(picked, items, confirm, start, end, category_filter, size, page, show_deleted: bool = False):
     """批量删除：逐条二次确认后按顺序 DELETE，文案按选中条数切换。"""
-    current = _refresh_same_page(start, end, category_filter, size, page)
+    current = _refresh_same_page(start, end, category_filter, size, page, show_deleted)
     selected = [items[i] for i in (picked or []) if isinstance(i, int) and 0 <= i < len(items or [])]
     if not selected:
         return (c.tip("请先在「管理」模式下选择记录。", kind="warn"), False, *current)
@@ -333,7 +363,7 @@ def batch_delete(picked, items, confirm, start, end, category_filter, size, page
         c.tip(f"已删除 {len(selected) - len(failed)} 条记录。{f' {notice}' if notice else ''}", kind="ok")
         if not failed else c.tip(f"以下记录删除失败：{', '.join(failed)}", kind="error")
     )
-    return (tip, False, *_refresh_same_page(start, end, category_filter, size, page))
+    return (tip, False, *_refresh_same_page(start, end, category_filter, size, page, show_deleted))
 
 
 def batch_confirm_text(picked):
@@ -362,6 +392,7 @@ def build_records_tab() -> dict:
         search_btn = gr.Button("查询", variant="primary", scale=1, elem_id="records-search-btn")
         reset_btn = gr.Button("重置", variant="secondary", scale=1)
         manage_btn = gr.Button("管理", variant="secondary", scale=1, elem_classes=["fa-manage-btn"])
+        show_deleted_chk = gr.Checkbox(label="只看已撤销", value=False, scale=1)
 
     bind_category_editor = build_category_editor()
 
@@ -441,6 +472,7 @@ def build_records_tab() -> dict:
             update_btn = gr.Button("保存修改", variant="primary", scale=1)
             confirm_delete = gr.Checkbox(label="我确认删除该记录（不可恢复）", value=False, scale=2)
             delete_btn = gr.Button("删除记录", variant="stop", scale=1)
+            restore_btn = gr.Button("恢复记录", variant="primary", scale=1, visible=False)
 
     # 管理模式批量面板：选中记录后直接给出可编辑字段，不再先点「更正」再点「保存修改」。
     with gr.Group(visible=False, elem_classes=["fa-flow-panel"]) as batch_panel:
@@ -479,10 +511,10 @@ def build_records_tab() -> dict:
         )
     search_btn.click(
         search_records,
-        inputs=[start_input, end_input, category_input, page_size_input, page_state],
+        inputs=[start_input, end_input, category_input, page_size_input, page_state, show_deleted_chk],
         outputs=list_outputs,
     ).then(clear_pick, inputs=None, outputs=clear_pick_outputs)
-    page_inputs = [start_input, end_input, category_input, page_size_input, page_state]
+    page_inputs = [start_input, end_input, category_input, page_size_input, page_state, show_deleted_chk]
     prev_btn.click(prev_page, inputs=page_inputs, outputs=list_outputs).then(
         clear_pick, inputs=None, outputs=clear_pick_outputs
     )
@@ -491,13 +523,13 @@ def build_records_tab() -> dict:
     )
     reset_btn.click(
         reset_filters,
-        outputs=[*list_outputs, start_input, end_input, category_input, page_size_input],
+        outputs=[*list_outputs, start_input, end_input, category_input, page_size_input, show_deleted_chk],
     ).then(clear_pick, inputs=None, outputs=clear_pick_outputs)
 
     table.select(
         load_row,
         inputs=[last_items],
-        outputs=[record_id_input, amount_input, category_edit, merchant_input, occurred_edit, note_input, status_area],
+        outputs=[record_id_input, amount_input, category_edit, merchant_input, occurred_edit, note_input, status_area, restore_btn, delete_btn],
     )
     # 管理模式：点行切换多选状态；原 load_row 仍保留，供非管理模式与旧入口使用
     table.select(
@@ -545,6 +577,11 @@ def build_records_tab() -> dict:
         inputs=[record_id_input, confirm_delete, *page_inputs],
         outputs=[action_status, confirm_delete, *list_outputs],
     )
+    restore_btn.click(
+        restore_record_action,
+        inputs=[record_id_input, *page_inputs],
+        outputs=[action_status, *list_outputs],
+    )
 
     category_outputs = [category_input, category_edit, batch_category]
 
@@ -566,14 +603,14 @@ def build_records_tab() -> dict:
 
     filter_inputs = [start_input, end_input, category_input, page_size_input]
 
-    def initial_load(start, end, category, size):
-        return _query(start, end, category, int(size), DEFAULT_PAGE)
+    def initial_load(start, end, category, size, show_deleted: bool = False):
+        return _query(start, end, category, int(size), DEFAULT_PAGE, show_deleted)
 
-    def open_filtered(start, end, category, size):
+    def open_filtered(start, end, category, size, show_deleted: bool = False):
         selected = category
         if category not in [_ALL, *CATEGORIES]:
             selected = {**refresh_categories()[0], "value": category}
-        return start, end, selected, *initial_load(start, end, category, size), *clear_pick()
+        return start, end, selected, *initial_load(start, end, category, size, show_deleted), *clear_pick()
 
     return {
         "table": table,
