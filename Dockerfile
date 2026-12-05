@@ -25,6 +25,10 @@ WORKDIR /app
 # 需要官方源时：docker compose build --build-arg PIP_INDEX_URL=https://pypi.org/simple
 ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
 ARG INSTALL_LOCAL_OCR=1
+# Debian apt 源：默认官方源。国内网络访问 deb.debian.org 常出现 502 / 超时，
+# 此时用镜像源重建即可（README「Docker 启动」一节有说明）：
+#   docker compose build --build-arg APT_MIRROR=mirrors.tuna.tsinghua.edu.cn
+ARG APT_MIRROR=""
 ENV PIP_INDEX_URL=${PIP_INDEX_URL} \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
@@ -33,16 +37,44 @@ ENV PIP_INDEX_URL=${PIP_INDEX_URL} \
 COPY requirements.txt /tmp/backend-requirements.txt
 COPY frontend/requirements.txt /tmp/frontend-requirements.txt
 COPY requirements-ocr.txt /tmp/ocr-requirements.txt
-RUN apt-get update \
- && apt-get install -y --no-install-recommends tzdata \
- && if [ "$INSTALL_LOCAL_OCR" = "1" ]; then apt-get install -y --no-install-recommends libglib2.0-0 libgl1; fi \
- && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone \
- && rm -rf /var/lib/apt/lists/* \
- && pip install --upgrade pip \
- && if [ "$INSTALL_LOCAL_OCR" = "1" ]; then \
-      pip install -r /tmp/backend-requirements.txt -r /tmp/frontend-requirements.txt -r /tmp/ocr-requirements.txt; \
-    else pip install -r /tmp/backend-requirements.txt -r /tmp/frontend-requirements.txt; fi \
- && rm -f /tmp/backend-requirements.txt /tmp/frontend-requirements.txt /tmp/ocr-requirements.txt
+# apt 与 pip 都带重试：构建机网络抖动不该让人卡在第一步。
+# 另一个坑：很多校园/公司网络封了 80 端口，而 Debian 镜像源默认是 http://，
+# 于是 `apt-get update` 报 502 / Connection refused（看起来像源挂了）。这里统一改成 https。
+RUN set -eux; \
+    host="${APT_MIRROR:-deb.debian.org}"; \
+    for f in /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list; do \
+        [ -f "$f" ] || continue; \
+        sed -i \
+            -e "s|http://deb.debian.org|https://${host}|g" \
+            -e "s|https://deb.debian.org|https://${host}|g" \
+            -e "s|http://security.debian.org|https://${host}|g" \
+            -e "s|https://security.debian.org|https://${host}|g" \
+            "$f"; \
+    done; \
+    echo "apt 源主机：${host}（https）"; \
+    i=1; \
+    while [ "$i" -le 3 ]; do \
+        if apt-get update; then break; fi; \
+        echo "apt-get update 第 ${i} 次失败，重试…"; \
+        i=$((i + 1)); \
+        sleep 3; \
+    done; \
+    apt-get install -y --no-install-recommends tzdata; \
+    if [ "$INSTALL_LOCAL_OCR" = "1" ]; then \
+        apt-get install -y --no-install-recommends libglib2.0-0 libgl1; \
+    fi; \
+    ln -snf /usr/share/zoneinfo/$TZ /etc/localtime; \
+    echo $TZ > /etc/timezone; \
+    rm -rf /var/lib/apt/lists/*; \
+    pip install --upgrade pip --retries 5 --timeout 60; \
+    if [ "$INSTALL_LOCAL_OCR" = "1" ]; then \
+        pip install --retries 5 --timeout 60 \
+            -r /tmp/backend-requirements.txt -r /tmp/frontend-requirements.txt -r /tmp/ocr-requirements.txt; \
+    else \
+        pip install --retries 5 --timeout 60 \
+            -r /tmp/backend-requirements.txt -r /tmp/frontend-requirements.txt; \
+    fi; \
+    rm -f /tmp/backend-requirements.txt /tmp/frontend-requirements.txt /tmp/ocr-requirements.txt
 
 COPY . .
 

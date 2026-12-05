@@ -71,6 +71,20 @@ docker compose build --build-arg PIP_INDEX_URL=https://pypi.org/simple backend
 docker compose --profile mobile up -d --wait --wait-timeout 180
 ```
 
+apt 源默认走 `https://deb.debian.org`（Dockerfile 内已强制 https）。部分校园 / 公司网络封了 80 端口，
+构建会停在 `apt-get update` 报 502 或 `Connection refused`——在 `.env` 里加一行换国内镜像再重建即可：
+
+```dotenv
+APT_MIRROR=mirrors.tuna.tsinghua.edu.cn
+```
+
+```bash
+docker compose build backend
+docker compose --profile mobile up -d --wait --wait-timeout 180
+```
+
+不需要本地 OCR 时可用 `INSTALL_LOCAL_OCR=0` 构建，能少装 `libgl1` / `libglib` 两个系统依赖。
+
 ### 数据保留与迁移
 
 宿主机 `./data` 挂载到后端容器的 `/app/data`，数据库为 `finance.db`。重建镜像保留同一挂载目录即可继续读取原账本。另一台电脑克隆源码后会创建自己的空库，个人流水不会通过 Git 同步。

@@ -61,6 +61,25 @@
 - 上一轮手机界面在 402 × 874 CSS 像素、DPR 3 的 iPhone 16 Pro 模拟视口验证贴边布局、输入栏和底部导航。模拟结果不等同实体设备验收。
 - 本机未提供 Docker 命令。完整容器验证由 GitHub Linux runner 执行，检查两端页面及图片、真实 OCR、完整 API 流程、重建后的账本读回。最终运行结论以本次 PR 的 CI 状态为准。
 
+### Windows 本机补测（2026-12-05 收尾）
+
+上一段“本机未提供 Docker 命令”的原因是 Docker Desktop 未启动，不是镜像问题。本轮在本机启动 Docker 后补测，并修掉两个会让评审从零部署失败的问题：
+
+- **apt 走 https**：基础镜像默认的 Debian 源是 `http://deb.debian.org`，有校园 / 公司网络封 80 端口，构建停在 `apt-get update`（502 / Connection refused），看起来像镜像源挂了。Dockerfile 现在统一把源改写成 `https://`，并支持 `APT_MIRROR` 换国内镜像（`mirrors.tuna.tsinghua.edu.cn` 已验证），apt 与 pip 都加了重试。
+- **测试隔离**：容器内跑测试曾出现 `43 failed`，宿主机却 `438 passed`。原因是部署环境的 `DEFAULT_USER_ID=delivery_check` 泄漏进用例：接口按 `delivery_check` 查、DAO 默认按 `demo_user` 写。现在 `conftest.py` 一并钉死 `DEFAULT_USER_ID` 与鉴权开关，容器内同样 `438 passed`。
+
+本机 Docker 补测结果：
+
+| 项 | 结果 |
+|---|---|
+| `docker compose --profile mobile up -d --build --wait` | 三服务 healthy（backend / 桌面 / 手机） |
+| 容器内 `pytest` | 438 passed |
+| 真实本地 OCR（`scripts/smoke_local_ocr.py`） | PASS：草稿不落库 → 确认 → 一条记录 |
+| `scripts/smoke_delivery.py --phase seed` / `verify` | PASS：文本、确认重试、Excel、查询、统计、预算、提醒、演示隔离 |
+| 两个前端页面 / `/config` / 本地图片资源 | PASS（手机页含 `ledger-layout` / `ledger-phone`） |
+| 重建 backend 后读回账本 | PASS |
+
+
 ## 交付边界
 
 无真实密钥时仍可启动、使用文本规则解析、本地 OCR、统计和预算。云端语音与 Dify 需要接收方自己的有效配置。提供真实密钥不会自动完成账号授权、配额或网络设置。

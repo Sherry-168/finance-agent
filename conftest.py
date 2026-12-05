@@ -37,7 +37,12 @@ os.environ["ASR_PROVIDER"] = "mock"
 os.environ["ASR_API_KEY"] = ""
 os.environ["ASR_MOCK_TEXT"] = "昨天打车 32 块"
 os.environ["OCR_PROVIDER"] = "local"
-os.environ.setdefault("DEFAULT_USER_ID", "demo_user")
+# 钉死用户与鉴权开关：部署环境（.env / compose）可能设成 delivery_check 或开启鉴权，
+# 而 DAO 的默认用户是 demo_user、部分用例直接调 DAO——不钉死就会出现「接口按 A 查、DAO 按 B 写」，
+# 全量测试在容器里 43 红、在宿主机全绿这种假阴性。测试结果不能取决于部署配置。
+os.environ["DEFAULT_USER_ID"] = "demo_user"
+os.environ["AUTH_REQUIRED"] = "0"
+os.environ["AUTH_DEV_CODE"] = "1"
 
 # 清空密钥，保证测试不联网、结果与开发者本机配置无关（见文件头「关键点二」）
 os.environ["LLM_PROVIDER"] = "openai"

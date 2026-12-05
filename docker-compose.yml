@@ -15,6 +15,11 @@ x-app: &app
     context: .
     args:
       INSTALL_LOCAL_OCR: ${INSTALL_LOCAL_OCR:-1}
+      PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+      # 国内网络访问 deb.debian.org 报 502/超时时，在 .env 里设
+      #   APT_MIRROR=mirrors.tuna.tsinghua.edu.cn
+      # 再执行 docker compose build 即可切换 apt 源。
+      APT_MIRROR: ${APT_MIRROR:-}
   image: finance-agent:latest
   restart: unless-stopped
 
