@@ -50,14 +50,14 @@ DIFY_USER = os.getenv("DIFY_USER", "demo_user")
 #   agent   → 调用李语琛交付的 agent.speech_to_text(audio_path)
 #   mock    → 离线演示：不联网，直接回 ASR_MOCK_TEXT（明确标注 asr_engine=mock）
 ASR_PROVIDER = os.getenv("ASR_PROVIDER", "auto").strip().lower()
-ASR_API_KEY = os.getenv("ASR_API_KEY", os.getenv("LLM_API_KEY", ""))
+ASR_API_KEY = os.getenv("ASR_API_KEY", "").strip()
 # 云端协议（不同厂商入口不同，选错会 404）：
 #   openai → POST /audio/transcriptions（智谱 glm-asr、OpenAI 原生）
 #   chat   → POST /chat/completions + input_audio（阿里云百炼 qwen3-asr-flash）← 团队当前选用
 #   omni   → 同 chat，另加文字指令并关掉深度思考（全模态模型 qwen3.8-omni-flash）
 ASR_PROTOCOL = os.getenv("ASR_PROTOCOL", "chat").strip().lower()
-# input_audio.data 的形态：base64（默认，OpenAI 规范）/ data_url（部分网关要求 data: 前缀）
-ASR_AUDIO_STYLE = os.getenv("ASR_AUDIO_STYLE", "base64").strip().lower()
+# 百炼 HTTP 接口要求 Base64 Data URL；其他兼容网关仍可显式设置 base64。
+ASR_AUDIO_STYLE = os.getenv("ASR_AUDIO_STYLE", "data_url").strip().lower()
 # chat / omni 协议下随音频一起发的指令：只要转写，金额写阿拉伯数字
 ASR_INSTRUCTION = os.getenv(
     "ASR_INSTRUCTION",
@@ -71,7 +71,7 @@ ASR_LANGUAGE = os.getenv("ASR_LANGUAGE", "zh")
 ASR_MOCK_TEXT = os.getenv("ASR_MOCK_TEXT", "昨天打车 32 块")
 
 # ---------------------------------------------------------------- OCR / 小票识别
-# api  = 视觉模型（长截图可一次返回多笔）；dify = Dify 多模态工作流；local = 未打包本地模型
+# api  = 视觉模型（长截图可一次返回多笔）；dify = Dify 多模态工作流；local = 可选 RapidOCR CPU 模型
 OCR_PROVIDER = os.getenv("OCR_PROVIDER", "local")
 # 视觉模型单独一套凭据：解析用的 deepseek-chat 不具备读图能力，混用会静默失败
 VISION_API_KEY = os.getenv("VISION_API_KEY", "")

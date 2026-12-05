@@ -60,6 +60,7 @@ jobs:
           trap 'docker compose down' EXIT
           docker compose build --build-arg PIP_INDEX_URL=https://pypi.org/simple backend
           docker compose up -d --wait backend
+          docker compose exec -T backend python scripts/smoke_local_ocr.py tests/fixtures/receipts/receipt.png --amount 20 --date 2026-11-20 --merchant 瑞幸咖啡
           docker compose exec -T backend python - <<'PY'
           from app.core import config
           from app.core.db import get_connection

@@ -114,6 +114,17 @@ def test_audio_style_data_url(monkeypatch):
     assert payload.startswith("data:audio/wav;base64,")
 
 
+@pytest.mark.parametrize(("name", "prefix"), [
+    ("clip.mp3", "data:audio/mpeg;base64,"),
+    ("clip.m4a", "data:audio/mp4;base64,"),
+])
+def test_different_audio_formats_have_the_correct_mime(monkeypatch, name, prefix):
+    monkeypatch.setattr(asr, "ASR_AUDIO_STYLE", "data_url")
+    payload, format_name = asr._audio_payload(b"test", name)
+    assert payload.startswith(prefix)
+    assert format_name == name[5:]
+
+
 def test_chat_protocol_parses_segmented_content(monkeypatch):
     """有的网关把 content 返回成分段数组，要能拼出文本。"""
     _configure(monkeypatch, "chat", "qwen3-asr-flash")
