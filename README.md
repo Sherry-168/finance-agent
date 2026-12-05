@@ -175,6 +175,9 @@ ASR_API_KEY=
 
 在最后一行填自己的有效密钥。区域、权限和接口地址必须匹配。项目当前北京兼容接口已经实测成功；如控制台为工作空间分配其他地址，使用其对应地址。
 
+> **密钥不要加引号**：`.env` 写成 `ASR_API_KEY='sk-...'` 会把引号当成密钥的一部分，
+> 云端返回 401 "Incorrect API key provided"，很容易误判成密钥失效。去掉引号即可。
+
 ```bash
 python scripts/check_asr.py
 python scripts/check_asr.py path/to/recording.wav

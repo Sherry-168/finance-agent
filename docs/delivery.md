@@ -79,6 +79,18 @@
 | 两个前端页面 / `/config` / 本地图片资源 | PASS（手机页含 `ledger-layout` / `ledger-phone`） |
 | 重建 backend 后读回账本 | PASS |
 
+### 语音与 Dify 复核（2026-12-05）
+
+- **语音（百炼 `qwen3-asr-flash`，chat 协议）已端到端实测**：新 Key 在 `compatible-mode` 鉴权通过
+  （此前 401 的原因是 `.env` 里给 Key 加了引号，引号被当成密钥的一部分）；用 Windows 语音合成
+  生成「昨天打车花了三十二块」，经 `POST /api/v1/voice` 返回转写「昨天打车花了三十二块。」，
+  草稿为金额 `32.00`、类别「交通」、日期「昨天」，`asr_engine=cloud`。
+- 静音探活（`scripts/check_asr.py`）返回 `engine=cloud`，说明鉴权与协议都正确；静音内容为
+  「嗯。」属模型对空音频的正常反应，不代表识别质量。
+- **Dify 仍未通过**：现有 `DIFY_API_KEY` 调用 `/workflows/run` 返回 401（`check_dify.py` 可复现）。
+  需要重新创建密钥或确认应用类型为 Workflow；在此之前 `LLM_PROVIDER=openai` 或规则解析可用，
+  不影响记账主流程。
+
 
 ## 交付边界
 
