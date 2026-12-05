@@ -73,8 +73,9 @@ ASR_MOCK_TEXT = os.getenv("ASR_MOCK_TEXT", "昨天打车 32 块")
 # ---------------------------------------------------------------- OCR / 小票识别
 # api  = 视觉模型（长截图可一次返回多笔）；dify = Dify 多模态工作流；local = 可选 RapidOCR CPU 模型
 OCR_PROVIDER = os.getenv("OCR_PROVIDER", "local")
-# 视觉模型单独一套凭据：解析用的 deepseek-chat 不具备读图能力，混用会静默失败
-VISION_API_KEY = os.getenv("VISION_API_KEY", "")
+# 视觉模型凭据：默认复用对话的 LLM_API_KEY（一个 Key 即可同时聊+看图）；
+# 如需给拍照识别单独配 Key，显式设置 VISION_API_KEY 覆盖即可。
+VISION_API_KEY = os.getenv("VISION_API_KEY", "") or LLM_API_KEY
 VISION_BASE_URL = os.getenv("VISION_BASE_URL", os.getenv("LLM_BASE_URL", "https://api.deepseek.com/v1"))
 VISION_MODEL = os.getenv("VISION_MODEL", "glm-4v-flash")
 # Dify 多模态工作流里接收图片（base64 data URL）的变量名

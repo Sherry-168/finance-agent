@@ -27,8 +27,40 @@ CREATE TABLE IF NOT EXISTS records (
     raw_text    TEXT,                                        -- 用户原始输入 / OCR 原文
     note        TEXT,
     confirmed   INTEGER NOT NULL DEFAULT 0,                  -- 0 草稿 1 已确认
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    -- 以下为「账单识别放开 + 对话能力」扩展列（v2，由 db/dao.migrate_records_columns 幂等补齐）
+    direction   TEXT    NOT NULL DEFAULT 'expense'
+        CHECK (direction IN ('expense','income','refund','transfer')),  -- 收支方向
+    status      TEXT,                                        -- 订单状态：completed/pending/refunded/cancelled/unknown
+    account     TEXT,                                        -- 来源账户：微信/支付宝/银行卡/现金…
+    refund_of   INTEGER,                                     -- 退款关联的原消费记录 id（可空）
+    deleted     INTEGER NOT NULL DEFAULT 0,                  -- 软删除：0 正常 1 已撤销（可恢复）
+    -- AA / 报销待收字段（非垫付记录 aa_status='none'，不参与待收统计）
+    aa_total_cents      INTEGER NOT NULL DEFAULT 0,          -- 垫付总额（分）
+    aa_my_share_cents   INTEGER NOT NULL DEFAULT 0,          -- 本人承担（分）
+    aa_receivable_cents INTEGER NOT NULL DEFAULT 0,          -- 待收金额（分）
+    aa_settled_cents    INTEGER NOT NULL DEFAULT 0,          -- 已核销金额（分）
+    aa_debtor           TEXT,                                -- 债务人（谁欠我钱，可空）
+    aa_status           TEXT NOT NULL DEFAULT 'none'
+        CHECK (aa_status IN ('none','open','partial','settled'))
 );
+
+-- 注意：引用新列的索引（direction / refund_of / aa_status）不在此创建，
+-- 旧库升级时 CREATE TABLE IF NOT EXISTS 会跳过建表，索引会因列尚不存在而失败；
+-- 这些索引统一由 db/dao.migrate_records_columns 在补列之后创建。
+
+-- 常用账目模板（用户级，点击即带出类别/商户/金额，日期默认当天）
+CREATE TABLE IF NOT EXISTS templates (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      TEXT    NOT NULL DEFAULT 'demo_user',
+    name         TEXT    NOT NULL,                           -- 模板名称，如「通勤地铁」
+    category     TEXT    NOT NULL,
+    merchant     TEXT,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    note         TEXT,
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_templates_user ON templates(user_id);
 
 CREATE INDEX IF NOT EXISTS idx_records_time ON records(user_id, occurred_at);
 CREATE INDEX IF NOT EXISTS idx_records_cat  ON records(user_id, category);

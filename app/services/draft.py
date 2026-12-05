@@ -56,8 +56,33 @@ def next_draft_id() -> str:
 
 
 def empty_fields() -> dict[str, Any]:
-    """五个槽位全空的标准结构。"""
-    return {"amount": None, "category": None, "merchant": None, "occurred_at": None, "note": None}
+    """槽位全空的标准结构（v2 增量带方向 / 状态 / 账户，缺省为 None 即支出）。"""
+    return {
+        "amount": None, "category": None, "merchant": None, "occurred_at": None, "note": None,
+        "direction": None, "status": None, "account": None,
+    }
+
+
+# 触发「不确定账单提醒」的状态 / 方向：命中则降置信度并给一句确认提示（AC-3）。
+UNCERTAIN_STATUSES = {"pending", "refunded", "cancelled", "unknown"}
+UNCERTAIN_DIRECTIONS = {"refund", "transfer"}
+_DIRECTION_LABELS = {"expense": "支出", "income": "收入", "refund": "退款", "transfer": "转账"}
+_STATUS_LABELS = {
+    "pending": "待使用/待处理", "refunded": "已退款", "cancelled": "已取消", "unknown": "状态未知",
+}
+_DIRECTION_META_CATEGORY = {"income": "收入", "refund": "退款", "transfer": "转账"}
+
+
+def notice_for_fields(fields: dict[str, Any]) -> str | None:
+    """状态不确定或为退款/转账时，返回一句提醒文案；否则 None。"""
+    status = fields.get("status")
+    direction = fields.get("direction") or "expense"
+    bits = []
+    if status in UNCERTAIN_STATUSES:
+        bits.append(f"这笔状态为「{_STATUS_LABELS.get(status, status)}」")
+    if direction in UNCERTAIN_DIRECTIONS:
+        bits.append(f"这是一笔{_DIRECTION_LABELS.get(direction, direction)}")
+    return "、".join(bits) + "，请确认是否按此入账。" if bits else None
 
 
 def missing_fields(fields: dict[str, Any]) -> list[str]:
@@ -74,12 +99,18 @@ def build_draft_from_fields(
     """把归一化后的槽位包装成契约草稿（用于多笔拆单，每笔一张确认卡）。"""
     missing = missing_fields(fields)
     clarify = _CLARIFY[missing[0]] if missing else None
+    notice = notice_for_fields(fields)
+    base_conf = confidence if confidence is not None else (0.62 if clarify else 0.9)
+    # 不确定账单（待使用/退款/转账等）降置信度到 0.55 以下，前端据此高亮提醒确认
+    if notice:
+        base_conf = min(base_conf, 0.55)
     return {
         "draft_id": draft_id or next_draft_id(),
         "fields": {key: fields.get(key) for key in empty_fields()},
-        "confidence": confidence if confidence is not None else (0.62 if clarify else 0.9),
+        "confidence": base_conf,
         "missing_fields": missing,
         "clarify_question": clarify,
+        "notice": notice,
     }
 
 
@@ -212,6 +243,7 @@ def commit_draft(
     if missing:
         raise ValueError(f"槽位不全，不能入库：{', '.join(missing)}")
 
+    direction = fields.get("direction") or "expense"
     record = dao.from_slot_json(
         {
             "amount": fields["amount"],
@@ -221,9 +253,18 @@ def commit_draft(
             "note": fields.get("note"),
             "source": source,
             "raw_text": raw_text,
+            "direction": direction,
+            "status": fields.get("status") or "completed",
+            "account": fields.get("account"),
+            "refund_of": fields.get("refund_of"),
         }
     )
-    record["category"] = dao.resolve_record_category(conn, fields["category"], user_id=user_id or DEFAULT_USER_ID)
+    if direction == "expense":
+        record["category"] = dao.resolve_record_category(conn, fields["category"], user_id=user_id or DEFAULT_USER_ID)
+    else:
+        # 收入 / 退款 / 转账保留「收入/退款/转账」类目标签，不走支出类目的归一化
+        raw_cat = fields.get("category")
+        record["category"] = raw_cat if raw_cat in _DIRECTION_META_CATEGORY.values() else _DIRECTION_META_CATEGORY.get(direction, "其他")
     if draft_id is not None:
         record_id, created = dao.confirm_once(conn, record, user_id or DEFAULT_USER_ID, draft_id)
         if not created:

@@ -37,6 +37,7 @@ from app.services.draft import (
     missing_fields,
     refresh_notifications,
 )
+from app.services import ledger_actions as ops
 from db import dao
 from logic.classify import known_categories
 from logic.money import MAX_AMOUNT_YUAN, cents_to_yuan, yuan_to_cents
@@ -65,6 +66,26 @@ _QUERY_WEAK_HINTS = ("消费", "支出", "开销", "支出情况")
 _RELATIVE_RANGE_RE = re.compile(r"(?:最近|近)\s*[零一二两三四五六七八九十\d]+\s*(?:天|周|星期|个月)")
 _HAS_CURRENCY_RE = re.compile(r"\d+(?:\.\d+)?\s*(?:元|块钱?|万|k|K)")
 
+# --- 图1 新增意图：撤销 / 改账 / 退款 / AA(含收款) / 模板。优先级高于查账与记账 ---
+_UNDO_RE = re.compile(r"撤销|撤回|删掉|删除掉|不要这笔|取消这笔|恢复|还原|找回这笔|找回刚才")
+_MODIFY_RE = re.compile(r"改(?:成|为)|修改|更正|换(?:成|为)|更新(?:一下)?")
+_REFUND_RE = re.compile(r"退款|退了|退回|退还|退钱|退回到账|报销到账")
+_SETTLE_HINTS = ("收到", "收了", "收回", "回款", "到账")
+_AA_RE = re.compile(
+    r"垫了|垫付|我垫|AA|aa|分摊|平摊|一人一半|各出(?:一半)?|我承担|承担|待收|我出\s*\d"
+)
+_TEMPLATE_RE = re.compile(r"模板|常用账目|一键记|常用记账")
+# 改账字段抽取：金额/类别/商户/备注/日期 的「改成 X」
+_MODIFY_FIELD_RES = {
+    "amount": re.compile(r"(?:金额|钱|价格)\s*(?:改成|改为|是|为)?\s*(\d+(?:\.\d+)?)"),
+    "category": re.compile(r"(?:类别|分类)\s*(?:改成|改为|是|为)?\s*([^\s，。,.]+)"),
+    "merchant": re.compile(r"(?:商户|商家|店名)\s*(?:改成|改为|是|为)?\s*([^\s，。,.]+)"),
+    "note": re.compile(r"(?:备注|说明|标签)\s*(?:改成|改为|是|为)?\s*([^，。,.]+)"),
+}
+_CONFIRM_RE = re.compile(r"确认|好的|对的?|是的?|行|ok|嗯|保存", re.IGNORECASE)
+_CANCEL_RE = re.compile(r"^\s*(取消|算了|不弄了|不用了|别改了|不退了)")
+_AUTO_UNDO_HINTS = ("刚才", "刚刚", "最近", "上一笔", "最后一笔", "那笔")
+
 
 def _looks_like_spending_with_amount(text: str) -> bool:
     """区分「昨天消费 32 块」与「这周消费 / 最近 7 天消费」。
@@ -87,10 +108,26 @@ class AgentRequest(BaseModel):
 
 
 def _detect_intent(message: str) -> str:
-    """粗分流：越界 → 预算 → 提醒 → 查账 → 记账。顺序即优先级。"""
+    """粗分流：越界 → 撤销 → 改账 → 退款 → 收款 → AA → 模板 → 预算 → 提醒 → 查账 → 记账。
+
+    顺序即优先级：动作类意图（改/撤/退/AA）必须在查账/记账之前判定，否则「退了100」
+    会被当成一笔普通记账。
+    """
     text = message or ""
     if any(word in text for word in _OVER_REACH):
         return "reject"
+    if _UNDO_RE.search(text):
+        return "undo"
+    if _MODIFY_RE.search(text):
+        return "modify"
+    if _REFUND_RE.search(text):
+        return "refund"
+    if any(hint in text for hint in _SETTLE_HINTS) and re.search(r"\d", text):
+        return "settle"
+    if _AA_RE.search(text):
+        return "aa"
+    if _TEMPLATE_RE.search(text):
+        return "template"
     if _BUDGET_SET_RE.search(text) or _BUDGET_SHORT_RE.search(text):
         return "budget"
     if any(word in text for word in _ALERT_HINTS):
@@ -228,10 +265,326 @@ def _query_reply(conn: Any, message: str, session_id: str | None) -> dict[str, A
     }
 
 
+# ---------------------------------------------------------------- 图1 新意图：候选匹配 + 槽位抽取 + 回复编排
+
+
+def _amount_of(d: dict[str, Any]) -> float:
+    if d.get("amount") is not None:
+        return float(d["amount"])
+    return cents_to_yuan(int(d.get("amount_cents") or 0))
+
+
+def _brief(d: dict[str, Any]) -> str:
+    merchant = d.get("merchant") or "（无商户）"
+    when = (d.get("occurred_at") or "")[:16]
+    return f"#{d.get('id')} {merchant} ¥{_amount_of(d)} {when}"
+
+
+def _brief_dict(r: Any) -> dict[str, Any]:
+    rcv = int(r["aa_receivable_cents"] or 0) if isinstance(r, dict) else 0
+    return {
+        "id": r.get("id"),
+        "amount": cents_to_yuan(int(r.get("amount_cents") or 0)),
+        "category": r.get("category"),
+        "merchant": r.get("merchant"),
+        "occurred_at": r.get("occurred_at"),
+        "direction": r.get("direction") or "expense",
+        "note": r.get("note"),
+        "aa_receivable": cents_to_yuan(rcv) if rcv else None,
+        "aa_settled": cents_to_yuan(int(r.get("aa_settled_cents") or 0)) if rcv else None,
+        "deleted": bool(r.get("deleted")),
+    }
+
+
+def _extract_modify_updates(text: str) -> dict[str, Any]:
+    updates: dict[str, Any] = {}
+    for field, rx in _MODIFY_FIELD_RES.items():
+        m = rx.search(text)
+        if m:
+            updates[field] = m.group(1).strip()
+    if "amount" not in updates:
+        amt = _extract_amount_yuan(text)
+        if amt is not None:
+            updates["amount"] = amt
+    return updates
+
+
+def _parse_selection(text: str) -> int | None:
+    m = re.search(r"第\s*(\d+)\s*笔", text or "")
+    if m:
+        return int(m.group(1))
+    if re.fullmatch(r"\s*\d+\s*", text or ""):
+        return int(text.strip())
+    return None
+
+
+def _diff_text(before: dict[str, Any], updates: dict[str, Any]) -> str:
+    bits = []
+    if "amount" in updates:
+        bits.append(f"金额 ¥{before.get('amount')} → ¥{updates['amount']}")
+    if "category" in updates:
+        bits.append(f"类别 → {updates['category']}")
+    if "merchant" in updates:
+        bits.append(f"商户 → {updates['merchant']}")
+    if "note" in updates:
+        bits.append(f"备注 → {updates['note']}")
+    return "打算改成：" + "、".join(bits) + "。" if bits else ""
+
+
+def _extract_aa_slots(text: str) -> dict[str, Any]:
+    """我垫了120承担40待收80 / 我垫120我出40 / AA 120一人一半。"""
+    m_total = re.search(r"(?:垫(?:了|付)?|总额|一共|总计|花了|共)\s*(\d+(?:\.\d+)?)", text)
+    m_share = re.search(r"(?:承担|我出|我付|本人承担|自己出)\s*(\d+(?:\.\d+)?)", text)
+    m_recv = re.search(r"待收\s*(\d+(?:\.\d+)?)", text)
+    total = float(m_total.group(1)) if m_total else None
+    my_share = float(m_share.group(1)) if m_share else None
+    receivable = float(m_recv.group(1)) if m_recv else None
+    if total is None:
+        nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", text.replace(",", ""))]
+        if nums:
+            total = nums[0]
+    if my_share is None and total is not None and re.search(r"一人一半|平摊|各出一半|AA|aa", text):
+        my_share = round(total / 2, 2)
+    if receivable is None and total is not None and my_share is not None:
+        receivable = round(total - my_share, 2)
+    debtor_m = re.search(r"([^\s，。,.]{1,8}?)(?:欠|还我|转给我)", text)
+    debtor = debtor_m.group(1).strip() if debtor_m else None
+    return {"total": total, "my_share": my_share, "receivable": receivable, "debtor": debtor}
+
+
+def modify_reply(conn: Any, message: str, session_id: str | None) -> dict[str, Any]:
+    updates = _extract_modify_updates(message)
+    candidates = [_brief_dict(r) for r in ops.find_record_candidates(conn, message, DEFAULT_USER_ID)]
+    if not candidates:
+        return {"intent": "modify", "reply": "没找到可以改的消费记录，先记一笔或换个说法试试。",
+                "candidates": [], "updates": updates}
+    if len(candidates) == 1:
+        ops.set_pending(session_id, {"action": "modify_confirm", "record_id": candidates[0]["id"], "updates": updates})
+        diff = _diff_text(candidates[0], updates) or "你想改哪个字段？（金额/类别/商户/备注）"
+        return {"intent": "modify", "reply": f"找到这一笔：{_brief(candidates[0])}。{diff}回复「确认」保存。",
+                "candidates": candidates, "updates": updates, "pending_action": "modify_confirm"}
+    ops.set_pending(session_id, {"action": "modify_select", "candidates": [c["id"] for c in candidates], "updates": updates})
+    listing = "\n".join(f"{i + 1}. {_brief(c)}" for i, c in enumerate(candidates))
+    return {"intent": "modify", "reply": f"找到 {len(candidates)} 笔，回复序号选一笔（如「第2笔」）：\n{listing}",
+            "candidates": candidates, "updates": updates, "pending_action": "modify_select"}
+
+
+def undo_reply(conn: Any, message: str, session_id: str | None) -> dict[str, Any]:
+    restore_mode = bool(re.search(r"恢复|还原|找回", message))
+    pool = ops.recent_deleted(conn, DEFAULT_USER_ID) if restore_mode else ops.find_record_candidates(conn, message, DEFAULT_USER_ID)
+    candidates = [_brief_dict(r) for r in pool]
+    if not candidates:
+        return {"intent": "undo", "reply": "没有已撤销的记录可恢复。" if restore_mode else "没有可撤销的消费记录。",
+                "candidates": []}
+    if len(candidates) == 1:
+        rid = candidates[0]["id"]
+        if restore_mode:
+            ok_flag = ops.restore_record_op(conn, rid, DEFAULT_USER_ID)
+            reply = "已恢复，重新计入明细与统计。" if ok_flag else "恢复失败，可能已经恢复过了。"
+        else:
+            ok_flag = ops.undo_record(conn, rid, DEFAULT_USER_ID)
+            reply = "已撤销这笔（同一会话内回复『恢复』可以找回来）。" if ok_flag else "撤销失败。"
+            when = (candidates[0].get("occurred_at") or "")[:10]
+            if when:
+                refresh_notifications(conn, when, user_id=DEFAULT_USER_ID)
+        return {"intent": "undo", "reply": reply, "candidates": [candidates[0]], "record_id": rid, "confirmed": 1}
+    ops.set_pending(session_id, {"action": "undo_select", "candidates": [c["id"] for c in candidates], "restore": restore_mode})
+    listing = "\n".join(f"{i + 1}. {_brief(c)}" for i, c in enumerate(candidates))
+    return {"intent": "undo", "reply": f"找到 {len(candidates)} 笔，回复序号选一笔：\n{listing}",
+            "candidates": candidates, "pending_action": "undo_select"}
+
+
+def refund_reply(conn: Any, message: str, session_id: str | None) -> dict[str, Any]:
+    amount = _extract_amount_yuan(message)
+    month = dt.date.today().strftime("%Y-%m")
+    clue = ops.target_clue(message)
+    candidates = [_brief_dict(r) for r in ops.find_refund_candidates(conn, month, DEFAULT_USER_ID, clue=clue)]
+    if amount is None:
+        return {"intent": "refund", "reply": "要退多少呢？比如「退了100」或「淘宝那笔退了100」。", "candidates": candidates}
+    if not candidates:
+        return {"intent": "refund", "reply": f"{month} 还没有可关联退款的消费记录。", "candidates": []}
+    if len(candidates) == 1:
+        ops.set_pending(session_id, {"action": "refund_confirm", "record_id": candidates[0]["id"], "amount": amount})
+        return {"intent": "refund",
+                "reply": f"找到原消费：{_brief(candidates[0])}。将登记退款 ¥{amount}（仅可关联当月消费）。回复「确认」保存。",
+                "candidates": candidates, "pending_action": "refund_confirm"}
+    ops.set_pending(session_id, {"action": "refund_select", "candidates": [c["id"] for c in candidates], "amount": amount})
+    listing = "\n".join(f"{i + 1}. {_brief(c)}" for i, c in enumerate(candidates))
+    return {"intent": "refund", "reply": f"找到 {len(candidates)} 笔当月消费，回复序号选要退的原账：\n{listing}",
+            "candidates": candidates, "pending_action": "refund_select"}
+
+
+def aa_reply(conn: Any, message: str, session_id: str | None) -> dict[str, Any]:
+    slots = _extract_aa_slots(message)
+    if not slots["total"] or slots["my_share"] is None:
+        return {"intent": "aa",
+                "reply": "可以这样说：「我垫了120承担40」（总额120，我承担40，待收80）或「AA 120一人一半」。",
+                "candidates": [], "slots": slots}
+    receivable = slots["receivable"] if slots["receivable"] is not None else round(slots["total"] - slots["my_share"], 2)
+    rid = ops.create_aa_expense(
+        conn, slots["total"], slots["my_share"], DEFAULT_USER_ID,
+        receivable_yuan=receivable, debtor=slots["debtor"],
+        merchant="AA 垫付", note=message, occurred_at=dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
+    )
+    balance = ops.aa_receivable_balance(conn, DEFAULT_USER_ID)
+    return {"intent": "aa",
+            "reply": f"已记一笔 AA 垫付：总额 ¥{slots['total']}，你承担 ¥{slots['my_share']}，待收 ¥{receivable}。当前累计待收 ¥{cents_to_yuan(balance)}。收到钱时说「收到{receivable:g}」即可核销。",
+            "record_id": rid, "confirmed": 1, "slots": slots}
+
+
+def settle_reply(conn: Any, message: str, session_id: str | None) -> dict[str, Any]:
+    amount = _extract_amount_yuan(message)
+    if amount is None:
+        return {"intent": "settle", "reply": "收到多少？比如「收到80」。", "candidates": []}
+    open_rows = ops.aa_open_records(conn, DEFAULT_USER_ID)
+    candidates = [_brief_dict(r) for r in open_rows]
+    if not candidates:
+        return {"intent": "settle", "reply": "目前没有待收的 AA 款项。", "candidates": []}
+    if len(candidates) == 1:
+        updated = ops.aa_settle(conn, candidates[0]["id"], amount, DEFAULT_USER_ID)
+        bal = ops.aa_receivable_balance(conn, DEFAULT_USER_ID)
+        status = "已结清" if updated.get("aa_status") == "settled" else "部分核销"
+        return {"intent": "settle",
+                "reply": f"已核销收款 ¥{amount}（{status}）。当前累计待收 ¥{cents_to_yuan(bal)}。",
+                "record_id": candidates[0]["id"], "confirmed": 1}
+    ops.set_pending(session_id, {"action": "settle_select", "candidates": [c["id"] for c in candidates], "amount": amount})
+    listing = "\n".join(f"{i + 1}. {_brief(c)} 待收¥{c.get('aa_receivable')}" for i, c in enumerate(candidates))
+    return {"intent": "settle", "reply": f"有多笔待收，回复序号核销哪一笔：\n{listing}",
+            "candidates": candidates, "pending_action": "settle_select"}
+
+
+def _parse_template_create(text: str) -> dict[str, Any] | None:
+    """「存个模板 咖啡25 餐饮」/「保存模板 地铁4 交通」→ {name, amount, category}。"""
+    if not re.search(r"(存|保存|新建|添加|记(?:个|一)?|收藏).{0,4}模板", text):
+        return None
+    amount = _extract_amount_yuan(text)
+    if amount is None:
+        return None
+    category = next((c for c in known_categories() if c in text), None) or "其他"
+    s = text
+    s = re.sub(r"(存|保存|新建|添加|记个|记一个|收藏).{0,4}模板", " ", s)
+    s = re.sub(r"\d+(?:\.\d+)?", " ", s)
+    s = s.replace(category, " ")
+    s = re.sub(r"[，。,.!?！？、\s]+", " ", s).strip()
+    name = (s.split(" ")[0] if s else "常用账目")[:20]
+    return {"name": name, "amount": amount, "category": category}
+
+
+def template_reply(conn: Any, message: str, session_id: str | None) -> dict[str, Any]:
+    created = _parse_template_create(message)
+    if created:
+        tid = dao.add_template(
+            conn, name=created["name"], category=created["category"],
+            amount_cents=yuan_to_cents(created["amount"]), user_id=DEFAULT_USER_ID,
+        )
+        return {
+            "intent": "template", "confirmed": 1, "template_id": tid,
+            "reply": (f"已存模板「{created['name']}」¥{created['amount']}（{created['category']}）。"
+                      "在输入框上方的「常用模板」下拉里选中它，点「用模板记一笔」即可快速生成草稿。"),
+        }
+
+    items = dao.list_templates(conn, user_id=DEFAULT_USER_ID)
+    templates = [{"id": t["id"], "name": t.get("name"), "category": t.get("category"),
+                  "amount": cents_to_yuan(int(t.get("amount_cents") or 0))} for t in items]
+    if items:
+        reply = "已有这些模板，在输入框上方「常用模板」下拉选中后点「用模板记一笔」即可。也可以说「存个模板 咖啡25 餐饮」新增。"
+    else:
+        reply = "还没有模板。说「存个模板 咖啡25 餐饮」就能存一条，之后在输入框上方的「常用模板」下拉里快速记账。"
+    return {"intent": "template", "reply": reply, "templates": templates}
+
+
+def _execute_pending(conn: Any, session_id: str | None, pending: dict[str, Any]) -> dict[str, Any] | None:
+    action = pending["action"]
+    if action == "modify_confirm":
+        rec = ops.modify_record(conn, pending["record_id"], pending.get("updates") or {}, DEFAULT_USER_ID)
+        ops.clear_pending(session_id)
+        return {"intent": "modify", "reply": "已帮你改好了，统计也同步更新了。",
+                "record_id": rec["id"], "record": _brief_dict(rec), "confirmed": 1}
+    if action == "refund_confirm":
+        try:
+            rid = ops.create_refund(conn, pending["record_id"], pending["amount"], DEFAULT_USER_ID)
+        except ValueError as exc:
+            ops.clear_pending(session_id)
+            return {"intent": "refund", "reply": str(exc), "candidates": []}
+        ops.clear_pending(session_id)
+        refresh_notifications(conn, dt.date.today().strftime("%Y-%m-%d"), user_id=DEFAULT_USER_ID)
+        return {"intent": "refund", "reply": f"已登记退款 ¥{pending['amount']}，已关联原消费，净支出会相应减少。",
+                "record_id": rid, "confirmed": 1}
+    return None
+
+
+def _handle_pending_reply(conn: Any, message: str, session_id: str | None, pending: dict[str, Any]) -> dict[str, Any] | None:
+    """用户对一个待确认动作的回复：确认 / 选序号 / 取消；不匹配则返回 None 走正常意图。"""
+    action = pending.get("action")
+    if _CANCEL_RE.search(message):
+        ops.clear_pending(session_id)
+        return {"intent": pending.get("intent") or "record", "reply": "好，已取消这次操作。", "candidates": []}
+    if action in ("modify_confirm", "refund_confirm"):
+        if _CONFIRM_RE.search(message):
+            return _execute_pending(conn, session_id, pending)
+        if action == "modify_confirm":
+            updates = _extract_modify_updates(message)
+            if updates:
+                pending["updates"].update(updates)
+                ops.set_pending(session_id, pending)
+                rec = dao.get_record(conn, pending["record_id"], include_deleted=True)
+                return {"intent": "modify",
+                        "reply": f"已更新修改内容。{_diff_text(_brief_dict(rec), pending['updates'])}回复「确认」保存。",
+                        "updates": pending["updates"]}
+        return None
+    if action in ("modify_select", "refund_select", "undo_select", "settle_select"):
+        idx = _parse_selection(message)
+        if idx is None:
+            return None
+        ids = pending.get("candidates") or []
+        if not (1 <= idx <= len(ids)):
+            return {"intent": pending.get("intent") or "record", "reply": f"序号超出范围，共 {len(ids)} 笔。", "candidates": []}
+        chosen_id = ids[idx - 1]
+        if action == "modify_select":
+            rec = dao.get_record(conn, chosen_id, include_deleted=True)
+            ops.set_pending(session_id, {"action": "modify_confirm", "record_id": chosen_id, "updates": pending.get("updates") or {}})
+            b = _brief_dict(rec)
+            return {"intent": "modify",
+                    "reply": f"已选：{_brief(b)}。{_diff_text(b, pending.get('updates') or {}) or '你想改哪个字段？'}回复「确认」保存。",
+                    "candidates": [b], "pending_action": "modify_confirm"}
+        if action == "refund_select":
+            rec = dao.get_record(conn, chosen_id, include_deleted=True)
+            ops.set_pending(session_id, {"action": "refund_confirm", "record_id": chosen_id, "amount": pending["amount"]})
+            b = _brief_dict(rec)
+            return {"intent": "refund",
+                    "reply": f"已选原账：{_brief(b)}。将登记退款 ¥{pending['amount']}。回复「确认」保存。",
+                    "candidates": [b], "pending_action": "refund_confirm"}
+        if action == "undo_select":
+            if pending.get("restore"):
+                ops.restore_record_op(conn, chosen_id, DEFAULT_USER_ID)
+                reply = "已恢复，重新计入明细与统计。"
+            else:
+                ops.undo_record(conn, chosen_id, DEFAULT_USER_ID)
+                reply = "已撤销这笔（同会话回复『恢复』可找回）。"
+            ops.clear_pending(session_id)
+            return {"intent": "undo", "reply": reply, "record_id": chosen_id, "confirmed": 1}
+        if action == "settle_select":
+            ops.aa_settle(conn, chosen_id, pending["amount"], DEFAULT_USER_ID)
+            bal = ops.aa_receivable_balance(conn, DEFAULT_USER_ID)
+            ops.clear_pending(session_id)
+            return {"intent": "settle", "reply": f"已核销收款 ¥{pending['amount']}。当前累计待收 ¥{cents_to_yuan(bal)}。",
+                    "record_id": chosen_id, "confirmed": 1}
+    return None
+
+
 @router.post("/chat", summary="统一对话入口（记账 / 查账 / 预算 / 提醒）")
 def agent_chat(payload: AgentRequest, conn: Any = Depends(get_db)) -> dict[str, Any]:
     """一句话进来，先判意图，再路由到对应能力；返回统一的 `reply` + 结构化数据。"""
     message = payload.message.strip()
+    sid = payload.session_id
+
+    pending = ops.get_pending(sid)
+    if pending:
+        handled = _handle_pending_reply(conn, message, sid, pending)
+        if handled is not None:
+            handled.setdefault("session_id", sid)
+            return ok(handled)
+
     intent = _detect_intent(message)
 
     if intent == "reject":
@@ -249,14 +602,32 @@ def agent_chat(payload: AgentRequest, conn: Any = Depends(get_db)) -> dict[str, 
             }
         )
 
-    if intent == "budget":
+    if intent == "modify":
+        body = modify_reply(conn, message, sid)
+
+    elif intent == "undo":
+        body = undo_reply(conn, message, sid)
+
+    elif intent == "refund":
+        body = refund_reply(conn, message, sid)
+
+    elif intent == "settle":
+        body = settle_reply(conn, message, sid)
+
+    elif intent == "aa":
+        body = aa_reply(conn, message, sid)
+
+    elif intent == "template":
+        body = template_reply(conn, message, sid)
+
+    elif intent == "budget":
         body = _budget_reply(conn, message)
 
     elif intent == "alert":
         body = _alert_reply(conn)
 
     elif intent == "query":
-        body = _query_reply(conn, message, payload.session_id)
+        body = _query_reply(conn, message, sid)
 
     else:
         draft = build_draft(message, session_id=payload.session_id, conn=conn)

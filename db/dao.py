@@ -31,6 +31,62 @@ BUSY_TIMEOUT_MS = 5000
 # 金额上限（分），与对外接口的 `MAX_AMOUNT_YUAN` 同一个口径。
 MAX_AMOUNT_CENTS = MAX_AMOUNT_YUAN * 100
 
+# records 扩展列的合法取值（写入时统一归一化，非法值落默认）。
+VALID_DIRECTIONS = {"expense", "income", "refund", "transfer"}
+VALID_AA_STATUS = {"none", "open", "partial", "settled"}
+VALID_RECORD_STATUS = {"completed", "pending", "refunded", "cancelled", "unknown"}
+
+# v2 扩展列定义：key=列名，value=ALTER TABLE ADD COLUMN 后的完整列定义片段。
+# 与 db/schema.sql 的 records 表保持一致；旧库缺哪列补哪列，幂等可重复。
+_RECORD_COLUMN_DEFS: dict[str, str] = {
+    "direction": "direction TEXT NOT NULL DEFAULT 'expense' CHECK (direction IN ('expense','income','refund','transfer'))",
+    "status": "status TEXT",
+    "account": "account TEXT",
+    "refund_of": "refund_of INTEGER",
+    "deleted": "deleted INTEGER NOT NULL DEFAULT 0",
+    "aa_total_cents": "aa_total_cents INTEGER NOT NULL DEFAULT 0",
+    "aa_my_share_cents": "aa_my_share_cents INTEGER NOT NULL DEFAULT 0",
+    "aa_receivable_cents": "aa_receivable_cents INTEGER NOT NULL DEFAULT 0",
+    "aa_settled_cents": "aa_settled_cents INTEGER NOT NULL DEFAULT 0",
+    "aa_debtor": "aa_debtor TEXT",
+    "aa_status": "aa_status TEXT NOT NULL DEFAULT 'none' CHECK (aa_status IN ('none','open','partial','settled'))",
+}
+
+
+def _sanitize_direction(value: Any) -> str:
+    return value if value in VALID_DIRECTIONS else "expense"
+
+
+def _sanitize_aa_status(value: Any) -> str:
+    return value if value in VALID_AA_STATUS else "none"
+
+
+def _sanitize_record_status(value: Any) -> str | None:
+    if value is None:
+        return None
+    return value if value in VALID_RECORD_STATUS else None
+
+
+def migrate_records_columns(conn: sqlite3.Connection) -> None:
+    """幂等补齐 records 表的 v2 扩展列（旧库升级用，不丢不改历史数据）。
+
+    SQLite 的 `ALTER TABLE ADD COLUMN` 只能加列；带 DEFAULT 的 NOT NULL / CHECK 列
+    对已有行会自动填默认值，且默认值满足 CHECK，因此安全。重复执行时已存在的列跳过。
+    """
+    existing = {row[1] for row in conn.execute("PRAGMA table_info(records)").fetchall()}
+    for name, ddl in _RECORD_COLUMN_DEFS.items():
+        if name in existing:
+            continue
+        conn.execute(f"ALTER TABLE records ADD COLUMN {ddl}")
+    # 补列完成后再建引用新列的索引（IF NOT EXISTS，新库旧库都安全）。
+    for ddl in (
+        "CREATE INDEX IF NOT EXISTS idx_records_direction ON records(user_id, direction, occurred_at)",
+        "CREATE INDEX IF NOT EXISTS idx_records_refund_of ON records(refund_of)",
+        "CREATE INDEX IF NOT EXISTS idx_records_aa_status ON records(user_id, aa_status)",
+    ):
+        conn.execute(ddl)
+    conn.commit()
+
 
 def checked_amount_cents(value: Any) -> int:
     """金额（分）必须为正且不超过业务上限；所有写入路径共用这一道闸。
@@ -95,6 +151,8 @@ def init_db(conn: sqlite3.Connection) -> None:
     # 建库时就把库级 WAL 落进文件头（见 `connect` 的并发写说明）。
     enable_wal(conn)
     conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+    # 旧库升级：补齐 records 的 v2 扩展列（新库 schema.sql 已含，此处为 no-op）。
+    migrate_records_columns(conn)
     seed_categories(conn)
     conn.commit()
 
@@ -162,6 +220,17 @@ def from_slot_json(fields: dict[str, Any]) -> dict[str, Any]:
         "raw_text": fields.get("raw_text"),
         "note": fields.get("note"),
         "confirmed": 0,
+        # v2 扩展字段：方向/状态/账户/退款关联 + AA 待收（调用方传分；不传则默认支出/无待收）
+        "direction": _sanitize_direction(fields.get("direction", "expense")),
+        "status": _sanitize_record_status(fields.get("status")),
+        "account": fields.get("account"),
+        "refund_of": fields.get("refund_of"),
+        "aa_total_cents": int(fields.get("aa_total_cents") or 0),
+        "aa_my_share_cents": int(fields.get("aa_my_share_cents") or 0),
+        "aa_receivable_cents": int(fields.get("aa_receivable_cents") or 0),
+        "aa_settled_cents": int(fields.get("aa_settled_cents") or 0),
+        "aa_debtor": fields.get("aa_debtor"),
+        "aa_status": _sanitize_aa_status(fields.get("aa_status", "none")),
     }
 
 
@@ -179,8 +248,10 @@ def add_record(
 def _insert_record(conn: sqlite3.Connection, record: dict[str, Any], user_id: str, confirmed: int) -> int:
     cur = conn.execute(
         """INSERT INTO records
-           (user_id, amount_cents, category, merchant, occurred_at, source, raw_text, note, confirmed)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+           (user_id, amount_cents, category, merchant, occurred_at, source, raw_text, note, confirmed,
+            direction, status, account, refund_of, deleted,
+            aa_total_cents, aa_my_share_cents, aa_receivable_cents, aa_settled_cents, aa_debtor, aa_status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             user_id,
             checked_amount_cents(record["amount_cents"]),
@@ -191,6 +262,17 @@ def _insert_record(conn: sqlite3.Connection, record: dict[str, Any], user_id: st
             record.get("raw_text"),
             record.get("note"),
             int(confirmed),
+            _sanitize_direction(record.get("direction", "expense")),
+            _sanitize_record_status(record.get("status")),
+            record.get("account"),
+            record.get("refund_of"),
+            int(record.get("deleted") or 0),
+            int(record.get("aa_total_cents") or 0),
+            int(record.get("aa_my_share_cents") or 0),
+            int(record.get("aa_receivable_cents") or 0),
+            int(record.get("aa_settled_cents") or 0),
+            record.get("aa_debtor"),
+            _sanitize_aa_status(record.get("aa_status", "none")),
         ),
     )
     return cur.lastrowid
@@ -238,13 +320,27 @@ def add_records(
 def update_record(
     conn: sqlite3.Connection, record_id: int, fields: dict[str, Any], *, user_id: str = DEFAULT_USER
 ) -> None:
-    """按 id 更新指定字段（确认草稿、修正金额/类别等）。"""
-    allowed = {"amount_cents", "category", "merchant", "occurred_at", "note", "confirmed"}
+    """按 id 更新指定字段（确认草稿、修正金额/类别、方向/状态/AA 等）。"""
+    allowed = {
+        "amount_cents", "category", "merchant", "occurred_at", "note", "confirmed",
+        "direction", "status", "account", "refund_of", "deleted",
+        "aa_total_cents", "aa_my_share_cents", "aa_receivable_cents", "aa_settled_cents",
+        "aa_debtor", "aa_status",
+    }
     updates = {k: v for k, v in fields.items() if k in allowed}
     if "amount_cents" in updates:
         updates["amount_cents"] = checked_amount_cents(updates["amount_cents"])
     if "category" in updates:
         updates["category"] = resolve_record_category(conn, updates["category"], user_id=user_id)
+    if "direction" in updates:
+        updates["direction"] = _sanitize_direction(updates["direction"])
+    if "status" in updates:
+        updates["status"] = _sanitize_record_status(updates["status"])
+    if "aa_status" in updates:
+        updates["aa_status"] = _sanitize_aa_status(updates["aa_status"])
+    for int_key in ("deleted", "aa_total_cents", "aa_my_share_cents", "aa_receivable_cents", "aa_settled_cents"):
+        if int_key in updates and updates[int_key] is not None:
+            updates[int_key] = int(updates[int_key])
     if not updates:
         return
     sets = ", ".join(f"{k} = ?" for k in updates)
@@ -257,6 +353,93 @@ def delete_record(conn: sqlite3.Connection, record_id: int, *, user_id: str = DE
     conn.commit()
 
 
+def soft_delete_record(conn: sqlite3.Connection, record_id: int, *, user_id: str = DEFAULT_USER) -> bool:
+    """软删除（撤销）：deleted=1，记录保留可恢复。返回是否命中。"""
+    cur = conn.execute(
+        "UPDATE records SET deleted = 1 WHERE id = ? AND user_id = ? AND deleted = 0",
+        (int(record_id), user_id),
+    )
+    conn.commit()
+    return bool(cur.rowcount)
+
+
+def restore_record(conn: sqlite3.Connection, record_id: int, *, user_id: str = DEFAULT_USER) -> bool:
+    """恢复软删除记录：deleted=0。返回是否命中。"""
+    cur = conn.execute(
+        "UPDATE records SET deleted = 0 WHERE id = ? AND user_id = ? AND deleted = 1",
+        (int(record_id), user_id),
+    )
+    conn.commit()
+    return bool(cur.rowcount)
+
+
+# ---------------------------------------------------------------------------
+# 常用账目模板（用户级）
+# ---------------------------------------------------------------------------
+
+def list_templates(conn: sqlite3.Connection, *, user_id: str = DEFAULT_USER) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT id, name, category, merchant, amount_cents, note, created_at "
+        "FROM templates WHERE user_id = ? ORDER BY id",
+        (user_id,),
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_template(conn: sqlite3.Connection, template_id: int, *, user_id: str = DEFAULT_USER) -> dict[str, Any] | None:
+    row = conn.execute(
+        "SELECT id, name, category, merchant, amount_cents, note FROM templates WHERE id = ? AND user_id = ?",
+        (int(template_id), user_id),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def add_template(
+    conn: sqlite3.Connection,
+    *,
+    name: str,
+    category: str,
+    amount_cents: int,
+    merchant: str | None = None,
+    note: str | None = None,
+    user_id: str = DEFAULT_USER,
+) -> int:
+    cur = conn.execute(
+        "INSERT INTO templates (user_id, name, category, merchant, amount_cents, note) VALUES (?, ?, ?, ?, ?, ?)",
+        (user_id, name, category, merchant, checked_amount_cents(amount_cents), note),
+    )
+    conn.commit()
+    return cur.lastrowid
+
+
+def update_template(
+    conn: sqlite3.Connection,
+    template_id: int,
+    fields: dict[str, Any],
+    *,
+    user_id: str = DEFAULT_USER,
+) -> bool:
+    allowed = {"name", "category", "merchant", "amount_cents", "note"}
+    updates = {k: v for k, v in fields.items() if k in allowed}
+    if "amount_cents" in updates:
+        updates["amount_cents"] = checked_amount_cents(updates["amount_cents"])
+    if not updates:
+        return False
+    sets = ", ".join(f"{k} = ?" for k in updates)
+    cur = conn.execute(
+        f"UPDATE templates SET {sets} WHERE id = ? AND user_id = ?",
+        (*updates.values(), int(template_id), user_id),
+    )
+    conn.commit()
+    return bool(cur.rowcount)
+
+
+def delete_template(conn: sqlite3.Connection, template_id: int, *, user_id: str = DEFAULT_USER) -> bool:
+    cur = conn.execute("DELETE FROM templates WHERE id = ? AND user_id = ?", (int(template_id), user_id))
+    conn.commit()
+    return bool(cur.rowcount)
+
+
 def query_records(
     conn: sqlite3.Connection,
     start: str | None = None,
@@ -266,10 +449,21 @@ def query_records(
     page: int | None = None,
     size: int | None = None,
     user_id: str = DEFAULT_USER,
+    direction: str | None = None,
+    include_deleted: bool = False,
 ) -> list[dict[str, Any]]:
-    """按条件查询流水，时间区间左闭右开 [start, end)，按时间倒序，可选分页。"""
+    """按条件查询流水，时间区间左闭右开 [start, end)，按时间倒序，可选分页。
+
+    direction=None 表示不过滤方向（明细列表要展示收入/退款等所有方向）；
+    include_deleted=False 默认排除软删除记录。
+    """
     sql = "SELECT * FROM records WHERE user_id = ?"
     args: list[Any] = [user_id]
+    if not include_deleted:
+        sql += " AND deleted = 0"
+    if direction:
+        sql += " AND direction = ?"
+        args.append(_sanitize_direction(direction))
     if start:
         sql += " AND occurred_at >= ?"
         args.append(start)
@@ -295,13 +489,24 @@ def sum_by_category(
     start: str | None = None,
     end: str | None = None,
     user_id: str = DEFAULT_USER,
+    direction: str = "expense",
+    include_deleted: bool = False,
 ) -> list[dict[str, Any]]:
-    """数据库层按类别汇总已确认支出（供后端直接取数）。"""
+    """数据库层按类别汇总已确认流水（供后端直接取数）。
+
+    默认只汇总 direction=expense 的消费支出（收入/退款/转账不计入消费）；
+    退款冲减净支出在 logic/stats 层基于 refund_of 计算，此处先给出毛支出。
+    """
     sql = (
         "SELECT category, SUM(amount_cents) AS total_cents, COUNT(*) AS count "
         "FROM records WHERE user_id = ? AND confirmed = 1"
     )
     args: list[Any] = [user_id]
+    if not include_deleted:
+        sql += " AND deleted = 0"
+    if direction:
+        sql += " AND direction = ?"
+        args.append(_sanitize_direction(direction))
     if start:
         sql += " AND occurred_at >= ?"
         args.append(start)
@@ -310,6 +515,42 @@ def sum_by_category(
         args.append(end)
     sql += " GROUP BY category ORDER BY total_cents DESC"
     return [dict(r) for r in conn.execute(sql, args).fetchall()]
+
+
+def refund_offsets(
+    conn: sqlite3.Connection,
+    start: str | None = None,
+    end: str | None = None,
+    user_id: str = DEFAULT_USER,
+) -> tuple[dict[str, int], int]:
+    """区间内「已关联原账」的退款冲减额：(按原账类别汇总, 总退款分)。
+
+    只统计 direction='refund'、confirmed=1、deleted=0、且 refund_of 指向一条
+    未删除原记录的退款；金额记到原记录的 category 上，用于算净支出。
+    refund_of 为空或原记录已删的退款不计入冲减（避免错减类别）。
+    """
+    sql = (
+        "SELECT orig.category AS category, SUM(ref.amount_cents) AS refund_cents "
+        "FROM records ref "
+        "JOIN records orig ON orig.id = ref.refund_of AND orig.user_id = ref.user_id "
+        "WHERE ref.user_id = ? AND ref.direction = 'refund' AND ref.confirmed = 1 "
+        "AND ref.deleted = 0 AND orig.deleted = 0"
+    )
+    args: list[Any] = [user_id]
+    if start:
+        sql += " AND ref.occurred_at >= ?"
+        args.append(start)
+    if end:
+        sql += " AND ref.occurred_at < ?"
+        args.append(end)
+    sql += " GROUP BY orig.category"
+    by_cat: dict[str, int] = {}
+    total = 0
+    for row in conn.execute(sql, args).fetchall():
+        cents = int(row["refund_cents"] or 0)
+        by_cat[row["category"] or "其他"] = cents
+        total += cents
+    return by_cat, total
 
 
 def set_budget(
@@ -436,12 +677,14 @@ def get_record(
     conn: sqlite3.Connection,
     record_id: int,
     user_id: str = DEFAULT_USER,
+    include_deleted: bool = False,
 ) -> dict[str, Any] | None:
-    """按 id 取单条流水，不存在返回 None（供 PUT/DELETE 校验存在性）。"""
-    row = conn.execute(
-        "SELECT * FROM records WHERE id = ? AND user_id = ?",
-        (int(record_id), user_id),
-    ).fetchone()
+    """按 id 取单条流水，不存在返回 None（供 PUT/DELETE/恢复校验存在性）。"""
+    sql = "SELECT * FROM records WHERE id = ? AND user_id = ?"
+    args: list[Any] = [int(record_id), user_id]
+    if not include_deleted:
+        sql += " AND deleted = 0"
+    row = conn.execute(sql, args).fetchone()
     return dict(row) if row else None
 
 
@@ -500,10 +743,17 @@ def count_records(
     category: str | None = None,
     confirmed: int | None = None,
     user_id: str = DEFAULT_USER,
+    direction: str | None = None,
+    include_deleted: bool = False,
 ) -> int:
     """统计符合筛选条件的条数，口径与 query_records 完全一致（供分页 total/pages）。"""
     sql = "SELECT COUNT(*) AS total FROM records WHERE user_id = ?"
     args: list[Any] = [user_id]
+    if not include_deleted:
+        sql += " AND deleted = 0"
+    if direction:
+        sql += " AND direction = ?"
+        args.append(_sanitize_direction(direction))
     if start:
         sql += " AND occurred_at >= ?"
         args.append(start)

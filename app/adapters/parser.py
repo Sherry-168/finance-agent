@@ -21,6 +21,7 @@ import re
 from typing import Any
 
 from app.adapters import dify
+from app.adapters.receipt import DIRECTIONS, RECORD_STATUSES
 from app.core.config import (
     LLM_API_KEY,
     LLM_BASE_URL,
@@ -419,19 +420,83 @@ def unsupported_transaction(text: str) -> bool:
     return bool(re.search(r"收入|工资|薪水|奖金|存钱|存款|储蓄|退款|退回|收到.*(?:款|钱|红包)|(?<!\d)[-−]\s*\d", text))
 
 
+# 方向 / 状态的中文别名 → 规范枚举。视觉模型偶尔会回中文，这里统一收敛，
+# 避免下游草稿 / 落库收到非预期值。值取自 receipt.DIRECTIONS / RECORD_STATUSES。
+_DIRECTION_ALIASES = {
+    "expense": "expense", "支出": "expense", "消费": "expense", "花费": "expense", "付款": "expense",
+    "income": "income", "收入": "income", "收到": "income", "红包": "income", "工资": "income",
+    "refund": "refund", "退款": "refund", "退款成功": "refund", "已退款": "refund", "退回": "refund",
+    "transfer": "transfer", "转账": "transfer", "零钱通": "transfer", "提现": "transfer", "转存": "transfer",
+}
+_STATUS_ALIASES = {
+    "completed": "completed", "已完成": "completed", "完成": "completed", "交易完成": "completed", "已支付": "completed", "支付成功": "completed",
+    "pending": "pending", "待使用": "pending", "待收货": "pending", "待发货": "pending", "处理中": "pending", "待处理": "pending", "进行中": "pending",
+    "refunded": "refunded", "退款成功": "refunded", "已退款": "refunded", "退款中": "refunded",
+    "cancelled": "cancelled", "已取消": "cancelled", "取消": "cancelled", "交易关闭": "cancelled", "关闭": "cancelled",
+    "unknown": "unknown", "未知": "unknown",
+}
+_DIRECTION_META_CATEGORY = {"income": "收入", "refund": "退款", "transfer": "转账"}
+
+
+def _coerce_direction(value: Any) -> str | None:
+    """把模型返回的方向（可能是中文/大小写）收敛成规范枚举；非法返回 None。"""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    canon = _DIRECTION_ALIASES.get(text) or _DIRECTION_ALIASES.get(text.lower())
+    return canon if canon in DIRECTIONS else None
+
+
+def _coerce_status(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    canon = _STATUS_ALIASES.get(text) or _STATUS_ALIASES.get(text.lower())
+    return canon if canon in RECORD_STATUSES else None
+
+
 def normalize_many(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """把模型给出的多笔原始槽位逐个归一化，丢掉不合法的条目。
 
-    供多模态拆单（长截图 / 多商品小票）复用，避免 OCR 适配层自己写一套校验。
-    与单笔解析不同，这里**必须要求有金额**：一张小票里识别不到金额的行（合计、
-    优惠、找零）不是一笔消费，留着只会让前端多出几张空确认卡。
+    供多模态拆单（长截图 / 多商品小票 / 账单截图）复用，避免 OCR 适配层自己写一套校验。
+    与单笔解析不同，这里**必须要求有金额**：识别不到金额的行（合计、优惠、找零、UI 文字）
+    不是一笔交易，留着只会让前端多出几张空确认卡。
+
+    放开四方向：expense/income/refund/transfer 都生成草稿，不再丢弃收入 / 退款行；
+    direction/status/account 只在原始 item 提供时才附加，保持对旧输出的向后兼容。
     """
     normalized = []
     for item in items:
+        if not isinstance(item, dict):
+            continue
         fields = _normalize_llm_fields(item)
-        if fields is not None and fields.get("amount"):
+        if fields is None or not fields.get("amount"):
+            continue
+
+        direction = _coerce_direction(item.get("direction"))
+        status = _coerce_status(item.get("status"))
+        account = item.get("account")
+        if direction:
+            fields["direction"] = direction
+        if status:
+            fields["status"] = status
+        if account:
+            fields["account"] = account
+
+        if direction and direction != "expense":
+            # 非支出：保留「收入 / 退款 / 转账」类目标签，不被归一化成「其他」
+            raw_cat = item.get("category")
+            if isinstance(raw_cat, str) and raw_cat in _DIRECTION_META_CATEGORY.values():
+                fields["category"] = raw_cat
+            else:
+                fields["category"] = _DIRECTION_META_CATEGORY.get(direction, "其他")
+        else:
             fields["category"] = normalize_category(fields["category"])
-            normalized.append(fields)
+        normalized.append(fields)
     return normalized
 
 

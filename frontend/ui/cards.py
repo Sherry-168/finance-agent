@@ -42,6 +42,40 @@ def category_label(category: str | None) -> str:
     icon = category_icon(text) if text in _CATEGORY_SLUG and text != "其他" else ""
     return f'<span class="fa-category-label">{icon}{escape(text)}</span>'
 
+# 方向 / 状态展示标签（v2 放开四方向后前端用于区分支出/收入/退款/转账）
+_DIRECTION_LABEL = {"expense": "支出", "income": "收入", "refund": "退款", "transfer": "转账"}
+_DIRECTION_BADGE = {
+    "expense": "fa-badge",
+    "income": "fa-badge is-ok",
+    "refund": "fa-badge is-over",
+    "transfer": "fa-badge is-warn",
+}
+_STATUS_LABEL = {
+    "completed": "已完成", "pending": "待使用/待处理",
+    "refunded": "已退款", "cancelled": "已取消", "unknown": "状态未知",
+}
+_UNCERTAIN_STATUSES = {"pending", "refunded", "cancelled", "unknown"}
+
+
+def direction_badge(direction) -> str:
+    d = str(direction or "expense")
+    return f'<span class="{_DIRECTION_BADGE.get(d, "fa-badge")}">{escape(_DIRECTION_LABEL.get(d, d))}</span>'
+
+
+def status_chip(status) -> str:
+    if not status:
+        return ""
+    label = _STATUS_LABEL.get(str(status), str(status))
+    cls = "fa-badge is-warn" if str(status) in _UNCERTAIN_STATUSES else "fa-badge"
+    return f'<span class="{cls}">{escape(label)}</span>'
+
+
+def notice_banner(notice) -> str:
+    if not notice:
+        return ""
+    return f'<div class="fa-notice"><span class="fa-notice-ico">!</span>{escape(str(notice))}</div>'
+
+
 # 侧栏预算压力三档：分界值集中在此，便于评审时调整
 _PRESSURE_WARN = 0.8
 _PRESSURE_OVER = 1.0
@@ -482,6 +516,7 @@ def draft_card(draft: dict) -> str:
     )
     rows = "".join(
         [
+            _field_row("方向", direction_badge(fields.get("direction"))),
             _field_row(
                 "金额",
                 amount_html + missing_mark("amount") + _conf_badge(low_conf),
@@ -496,12 +531,18 @@ def draft_card(draft: dict) -> str:
             ),
             _field_row("商户", escape(str(fields.get("merchant") or "—"))),
             _field_row(
-                "消费时间",
+                "发生时间",
                 escape(str(fields.get("occurred_at") or "待补充")) + missing_mark("occurred_at"),
             ),
-            _field_row("备注", escape(str(fields.get("note") or "—"))),
         ]
     )
+    status = fields.get("status")
+    if status and status != "completed":
+        rows += _field_row("状态", status_chip(status))
+    if fields.get("account"):
+        rows += _field_row("账户", escape(str(fields.get("account"))))
+    if fields.get("note"):
+        rows += _field_row("备注", escape(str(fields.get("note"))))
 
     rows += _field_row("置信度", confidence_mark(confidence))
     parser_label = {
@@ -512,6 +553,7 @@ def draft_card(draft: dict) -> str:
     if parser_label:
         rows += _field_row("本轮解析", parser_label)
 
+    notice_html = notice_banner(draft.get("notice"))
     badge = "fa-badge is-ok" if not missing else "fa-badge is-warn"
     badge_text = "槽位齐全" if not missing else "待补充"
     title = "草稿确认卡"
@@ -520,9 +562,10 @@ def draft_card(draft: dict) -> str:
     <div class="fa-draft">
       <div class="fa-draft-head">
         <span class="fa-draft-head-title">{title}</span>
+        {direction_badge(fields.get("direction"))}
         <span class="{badge}">{badge_text}</span>
       </div>
-      <div class="fa-draft-body">{rows}</div>
+      <div class="fa-draft-body">{notice_html}{rows}</div>
     </div>
     <div class="fa-tip" style="margin-top:10px">
       解析只生成草稿（不入库）。信息不全时继续在左侧对话补充；
@@ -613,34 +656,45 @@ def created_card(record_id, notice: str = "") -> str:
 
 
 def ocr_drafts_card(drafts: list, engine: str = "") -> str:
-    """小票多草稿卡片：逐条展示，勾选动作由下方 CheckboxGroup 承载。"""
+    """账单多草稿卡片：逐条展示，勾选动作由下方 CheckboxGroup 承载。"""
     if not drafts:
-        return empty_state("未识别到消费条目", "请换一张更清晰的小票，或手动在左侧记一笔。")
+        return empty_state("未识别到交易条目", "请换一张更清晰的图片，或手动在左侧记一笔。")
     rows = []
+    has_notice = False
     for index, draft in enumerate(drafts, start=1):
         fields = draft.get("fields") or {}
         missing = draft.get("missing_fields") or []
-        meta = " / ".join(
-            part for part in (
-                fields.get("merchant") or "商户未识别",
-                fields.get("occurred_at") or "时间未识别",
-            ) if part
-        )
+        direction = fields.get("direction")
+        status = fields.get("status")
+        meta_bits = [fields.get("merchant") or "商户未识别", fields.get("occurred_at") or "时间未识别"]
+        if fields.get("account"):
+            meta_bits.append(fields.get("account"))
+        meta = " / ".join(str(part) for part in meta_bits if part)
+        extras = []
+        if direction and direction != "expense":
+            extras.append(direction_badge(direction))
+        if status and status != "completed":
+            extras.append(status_chip(status))
+        if draft.get("notice"):
+            has_notice = True
+            extras.append('<span class="fa-missing">需确认</span>')
+        extras_html = " ".join(extras)
         warn = f' <span class="fa-missing">待补充 {escape("、".join(str(item) for item in missing))}</span>' if missing else ""
         rows.append(
             '<div class="fa-field-row">'
             f'<span class="fa-field-label">{index}. {category_label(str(fields.get("category") or "其他"))}</span>'
-            f'<span class="fa-field-value">{format_yuan(fields.get("amount"))} · {escape(meta)}{warn}</span>'
+            f'<span class="fa-field-value">{format_yuan(fields.get("amount"))} · {escape(meta)} {extras_html}{warn}</span>'
             "</div>"
         )
     engine_text = f" · 引擎 {escape(str(engine))}" if engine else ""
+    notice_tip = ' <b style="color:#B45309">含待确认/退款/待使用条目，请逐笔核对。</b>' if has_notice else ""
     return (
         '<div class="fa-draft">'
-        f'<div class="fa-draft-head"><span class="fa-draft-head-title">小票草稿（{len(drafts)} 笔）</span>'
+        f'<div class="fa-draft-head"><span class="fa-draft-head-title">账单草稿（{len(drafts)} 笔）</span>'
         '<span class="fa-badge is-ok">待勾选</span></div>'
         + "".join(rows)
         + "</div>"
-        + f'<div class="fa-tip" style="margin-top:8px">仅勾选的条目会入库，金额由后端返回，前端不换算。{engine_text}</div>'
+        + f'<div class="fa-tip" style="margin-top:8px">仅勾选的条目会入库，金额由后端返回，前端不换算。{notice_tip}{engine_text}</div>'
     )
 
 

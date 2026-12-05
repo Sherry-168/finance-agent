@@ -78,7 +78,7 @@ def compare(payload: AnalysisRequest, conn: Any = Depends(get_db)) -> dict:
         raise ApiError(PARAM_ERROR, "月份或截止日期无效，或二者不一致")
     current, baseline = [dao.query_records(
         conn, start=ranges[key]["start"], end=ranges[key]["end"],
-        category=category, confirmed=1, user_id=DEFAULT_USER_ID,
+        category=category, confirmed=1, user_id=DEFAULT_USER_ID, direction="expense",
     ) for key in ("current", "base")]
     values = compare_periods(current, baseline)
     merchants = [{"merchant": row["merchant"], "current": _yuan(row["current_cents"]),

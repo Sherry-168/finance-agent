@@ -96,9 +96,16 @@ def test_ocr_mock_engine_works_offline(api, monkeypatch):
     assert body["code"] == 0
     data = body["data"]
     assert data["ocr_engine"] == "mock"
-    assert len(data["drafts"]) == 2
+    # 离线样例覆盖支出 / 退款 / 待使用，便于现场演示「不确定账单提醒确认」
+    assert len(data["drafts"]) == 4
     assert all("MOCK_OCR" in (draft["fields"]["merchant"] or "") for draft in data["drafts"])
     assert "不代表真实识别结果" in data["raw_text"]
+    directions = {d["fields"].get("direction") for d in data["drafts"]}
+    assert "refund" in directions
+    # 退款 / 待使用的样例必须带提醒且置信度 < 0.7
+    uncertain = [d for d in data["drafts"] if d.get("notice")]
+    assert uncertain
+    assert all(d["confidence"] < 0.7 for d in uncertain)
 
     # 样例可以直接逐条入库，答辩链路可完整走完
     for draft in data["drafts"]:
@@ -107,7 +114,7 @@ def test_ocr_mock_engine_works_offline(api, monkeypatch):
             json={**draft["fields"], "raw_text": "小票", "source": "ocr"},
         ).json()
         assert created["code"] == 0
-    assert api.get("/api/v1/records").json()["data"]["total"] == 2
+    assert api.get("/api/v1/records").json()["data"]["total"] == 4
 
 
 def test_ocr_no_item_returns_2002_with_raw_text(api, monkeypatch):

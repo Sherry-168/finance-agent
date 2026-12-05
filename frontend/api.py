@@ -330,6 +330,34 @@ def create_record(payload: dict) -> dict:
     return request("POST", "/records", json_body=payload) or {}
 
 
+def list_templates() -> list[dict]:
+    """GET /templates —— 常用账目模板列表。失败（后端未启动等）返回空列表。"""
+    try:
+        data = request("GET", "/templates") or {}
+    except ApiError:
+        return []
+    items = data.get("items") if isinstance(data, dict) else data
+    return items if isinstance(items, list) else []
+
+
+def create_template(*, name: str, category: str, amount: float, merchant: str | None = None, note: str | None = None) -> dict:
+    """POST /templates —— 新建模板。"""
+    return request("POST", "/templates", json_body={
+        "name": name, "category": category, "amount": amount,
+        "merchant": merchant, "note": note,
+    }) or {}
+
+
+def delete_template(template_id: int) -> dict:
+    """DELETE /templates/{id} —— 删除模板。"""
+    return request("DELETE", f"/templates/{template_id}") or {}
+
+
+def apply_template(template_id: int) -> dict:
+    """POST /templates/{id}/apply —— 用模板生成一张确认草稿（发生时间=今天）。"""
+    return request("POST", f"/templates/{template_id}/apply") or {}
+
+
 def preview_excel(file_path: str) -> dict:
     with open(file_path, "rb") as stream:
         data = request(
