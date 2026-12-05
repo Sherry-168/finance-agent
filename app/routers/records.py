@@ -83,7 +83,7 @@ def _validated_timestamp(value: str) -> str:
 
 
 def _to_item(row: dict[str, Any]) -> dict[str, Any]:
-    """DB 行 → 契约明细对象（金额分 → 元）。"""
+    """DB 行 → 契约明细对象（金额分 → 元）。增量返回 v2 扩展字段，旧客户端可忽略。"""
     return {
         "id": row["id"],
         "amount": float(cents_to_yuan(row["amount_cents"])),
@@ -94,6 +94,18 @@ def _to_item(row: dict[str, Any]) -> dict[str, Any]:
         "source": row["source"],
         "confirmed": row["confirmed"],
         "created_at": row["created_at"],
+        # v2 扩展字段（迁移后行一定存在，用 .get 兜底旧库未迁移的极端情况）
+        "direction": row.get("direction", "expense"),
+        "status": row.get("status"),
+        "account": row.get("account"),
+        "refund_of": row.get("refund_of"),
+        "deleted": bool(row.get("deleted", 0)),
+        "aa_status": row.get("aa_status", "none"),
+        "aa_total": float(cents_to_yuan(row.get("aa_total_cents", 0))),
+        "aa_my_share": float(cents_to_yuan(row.get("aa_my_share_cents", 0))),
+        "aa_receivable": float(cents_to_yuan(row.get("aa_receivable_cents", 0))),
+        "aa_settled": float(cents_to_yuan(row.get("aa_settled_cents", 0))),
+        "aa_debtor": row.get("aa_debtor"),
     }
 
 

@@ -73,19 +73,25 @@ def summary(
     month = _check_month(month)
     start, end = _month_bounds(month)
 
+    # 消费支出只统计 direction=expense（收入/退款/转账不计入消费）
     records = dao.query_records(
-        conn, start=start, end=end, confirmed=1, user_id=DEFAULT_USER_ID
+        conn, start=start, end=end, confirmed=1, user_id=DEFAULT_USER_ID, direction="expense"
     )
     total_cents = sum(int(r["amount_cents"]) for r in records)
     total = _yuan(total_cents)
+    # 已关联原账的退款冲减净支出
+    _, refunded_cents = dao.refund_offsets(conn, start=start, end=end, user_id=DEFAULT_USER_ID)
+    net_cents = total_cents - refunded_cents
     days = _days_elapsed(month)
 
     return ok(
         {
             "month": month,
-            "total": total,
+            "total": total,               # 毛支出（消费总额）
             "count": len(records),
             "daily_avg": round(total / days, 2),
+            "refunded": _yuan(refunded_cents),  # 已退
+            "net": _yuan(net_cents),            # 净支出 = 毛支出 - 已退
         }
     )
 
@@ -114,6 +120,9 @@ def by_category(
         start_day, end_exclusive = _month_bounds(month)
 
     rows = dao.sum_by_category(conn, start=start_day, end=end_exclusive, user_id=DEFAULT_USER_ID)
+    refund_by_cat, refunded_total = dao.refund_offsets(
+        conn, start=start_day, end=end_exclusive, user_id=DEFAULT_USER_ID
+    )
     grand = sum(int(row["total_cents"]) for row in rows)
     items = [
         {
@@ -121,10 +130,16 @@ def by_category(
             "total": _yuan(row["total_cents"]),
             "count": int(row["count"]),
             "ratio": round(int(row["total_cents"]) / grand, 2) if grand else 0.0,
+            "refunded": _yuan(refund_by_cat.get(row["category"], 0)),
+            "net": _yuan(int(row["total_cents"]) - refund_by_cat.get(row["category"], 0)),
         }
         for row in rows
     ]
-    return ok({"items": items})
+    return ok({
+        "items": items,
+        "refunded": _yuan(refunded_total),
+        "net": _yuan(grand - refunded_total),
+    })
 
 
 @router.get("/trend", summary="每日趋势")
@@ -138,7 +153,7 @@ def trend(
     end_exclusive = (today + dt.timedelta(days=1)).isoformat()
 
     records = dao.query_records(
-        conn, start=start, end=end_exclusive, confirmed=1, user_id=DEFAULT_USER_ID
+        conn, start=start, end=end_exclusive, confirmed=1, user_id=DEFAULT_USER_ID, direction="expense"
     )
     buckets: dict[str, dict[str, int]] = {}
     for record in records:

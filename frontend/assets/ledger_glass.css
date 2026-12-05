@@ -244,6 +244,35 @@ footer {
     padding: 8px 12px;
 }
 
+/* 不确定账单提醒横幅（待使用 / 退款 / 转账等需用户确认） */
+.fa-notice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: #8a5a00;
+    background: var(--fa-warning-soft);
+    border: 1px solid #ffd591;
+    border-left: 3px solid var(--fa-warning);
+    border-radius: 8px;
+    padding: 8px 12px;
+    margin-bottom: 8px;
+}
+.fa-notice-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+    border-radius: 50%;
+    background: var(--fa-warning);
+    color: #fff;
+    font-weight: 700;
+    font-size: 12px;
+}
+
 /* 空态占位 */
 .fa-empty {
     border: 1px dashed var(--fa-border);

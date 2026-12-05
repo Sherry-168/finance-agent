@@ -28,6 +28,7 @@ def test_excel_preview_and_confirmation_use_existing_draft_keys(api, conn):
     assert first["fields"] == {
         "amount": 18.25, "category": "餐饮", "merchant": "样例商户",
         "occurred_at": "2026-11-24", "note": "午餐",
+        "direction": None, "status": None, "account": None,
     }
     assert second["fields"]["category"] == "其他"
     assert dao.count_records(conn) == 0

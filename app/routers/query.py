@@ -147,11 +147,11 @@ def query_records(payload: QuestionRequest, conn: Any = Depends(get_db)) -> dict
     # ---------------- 环比：本月 vs 上月（或本周 vs 上周 / 今年 vs 去年）
     if slots["agg"] == "compare" and slots.get("compare_start") and slots.get("compare_end"):
         current = dao.query_records(
-            conn, start=start, end=end_exclusive, confirmed=1, user_id=DEFAULT_USER_ID
+            conn, start=start, end=end_exclusive, confirmed=1, user_id=DEFAULT_USER_ID, direction="expense"
         )
         base_start, base_end_exclusive = slots["compare_start"], slots["compare_end"]
         base = dao.query_records(
-            conn, start=base_start, end=base_end_exclusive, confirmed=1, user_id=DEFAULT_USER_ID
+            conn, start=base_start, end=base_end_exclusive, confirmed=1, user_id=DEFAULT_USER_ID, direction="expense"
         )
         if categories:
             current = [row for row in current if row["category"] in categories]
@@ -191,7 +191,7 @@ def query_records(payload: QuestionRequest, conn: Any = Depends(get_db)) -> dict
     # ---------------- 趋势：按天汇总
     if slots["agg"] == "trend":
         records = dao.query_records(
-            conn, start=start, end=end_exclusive, confirmed=1, user_id=DEFAULT_USER_ID
+            conn, start=start, end=end_exclusive, confirmed=1, user_id=DEFAULT_USER_ID, direction="expense"
         )
         if categories:
             records = [row for row in records if row["category"] in categories]
@@ -214,7 +214,7 @@ def query_records(payload: QuestionRequest, conn: Any = Depends(get_db)) -> dict
 
     # ---------------- 其余：先取区间内真实流水（一次查询后在内存里按类别过滤）
     records = dao.query_records(
-        conn, start=start, end=end_exclusive, confirmed=1, user_id=DEFAULT_USER_ID
+        conn, start=start, end=end_exclusive, confirmed=1, user_id=DEFAULT_USER_ID, direction="expense"
     )
     if categories:
         records = [row for row in records if row["category"] in categories]

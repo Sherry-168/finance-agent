@@ -541,6 +541,63 @@ def discard_ocr():
     )
 
 
+def _template_choice_options() -> list[tuple[str, str]]:
+    """构建时拉取模板列表，失败返回空（后端未启动不崩页面）。value=模板 id。"""
+    options = []
+    for tpl in api.list_templates():
+        name = str(tpl.get("name") or "模板")
+        try:
+            label = f"{name} ¥{float(tpl.get('amount')):g}"
+        except (TypeError, ValueError):
+            label = name
+        options.append((label, str(tpl.get("id"))))
+    return options
+
+
+def _pack_no_draft(history, session_id, analysis_state):
+    return (
+        list(history or []),
+        "",
+        session_id,
+        None,
+        c.draft_card_placeholder(),
+        gr.update(visible=False),
+        *_empty_form(),
+        *_analysis_outputs(analysis_state or {}, _ALL),
+    )
+
+
+def apply_template_click(choice, history, session_id, draft, analysis_state):
+    """点「用模板记一笔」：直接用后端 apply 生成草稿，走现有确认卡，不重新解析文本。"""
+    if not choice:
+        return respond("", history, session_id, draft, analysis_state)
+    history = list(history or [])
+    try:
+        data = api.apply_template(int(choice))
+    except (api.ApiError, ValueError, TypeError):
+        data = None
+    if not data:
+        history = _append(history, "assistant", "模板加载失败，请确认后端已启动。")
+        return _pack_no_draft(history, session_id, analysis_state)
+    tpl_draft = data.get("draft") or {}
+    tpl = data.get("template") or {}
+    label = str(tpl.get("name") or "模板")
+    history = _append(history, "user", f"[模板] {label}")
+    new_draft = dict(tpl_draft)
+    new_draft["raw_text"] = f"模板：{label}"
+    history = _append(history, "assistant", chatui.draft_summary(new_draft))
+    return (
+        history,
+        "",
+        session_id,
+        new_draft,
+        c.draft_card(new_draft),
+        gr.update(visible=True),
+        *_form_values(new_draft),
+        *_analysis_outputs(analysis_state or {}, _ALL),
+    )
+
+
 def _empty_form():
     return None, None, "", "", ""
 
@@ -1027,6 +1084,18 @@ def build_chat_tab() -> dict:
                     _COMPARE_QUESTION, elem_classes=["fa-example-chip"], scale=0,
                 )
 
+            # 常用账目模板：下拉选一个 → 点「用模板记一笔」直接生成确认草稿。
+            with gr.Row(elem_classes=["fa-template-row"]):
+                template_dd = gr.Dropdown(
+                    choices=_template_choice_options(),
+                    label="常用模板",
+                    allow_custom_value=False,
+                    scale=3,
+                    elem_classes=["fa-template-dd"],
+                )
+                template_use_btn = gr.Button("用模板记一笔", scale=1, elem_classes=["fa-template-use"])
+                template_refresh_btn = gr.Button("刷新", scale=0, elem_classes=["fa-template-refresh"])
+
             # 底部输入栏：＋ 展开附件面板 / 文本输入 / 语音输入占位 / 发送。
             # 图标统一用 CSS 数据 URI 绘制（见 style.css），避免系统字体把 ＋/➤/▣
             # 这类符号渲染成与文字重叠的图形。
@@ -1220,6 +1289,16 @@ def build_chat_tab() -> dict:
         respond_to_compare_shortcut,
         inputs=[chatbot, session_state, draft_state],
         outputs=respond_outputs,
+    )
+    template_use_btn.click(
+        apply_template_click,
+        inputs=[template_dd, chatbot, session_state, draft_state, analysis_state],
+        outputs=respond_outputs,
+    )
+    template_refresh_btn.click(
+        lambda: gr.update(choices=_template_choice_options()),
+        inputs=None,
+        outputs=[template_dd],
     )
 
     confirm_event = confirm_btn.click(
