@@ -31,6 +31,8 @@
 | `receipt_coffee.png` | `fixtures/receipts/` | OCR 小票，实收 **50.00**（有小计与折扣，必须取实收） |
 | `receipt_metro.png` | `fixtures/receipts/` | OCR 交通小票，**4.00** |
 | `receipt_takeout_aigc_label.png` | `fixtures/receipts/` | OCR 外卖小票，**43.50** |
+| `wechat_pay_detail.jpg` | `fixtures/receipts/` | 真实微信支付详情截图（15.75 / 广东金融学院），用于演示"识别不准时人工修正" |
+| `wechat_bill_list.jpg` | `fixtures/receipts/` | 真实微信账单列表（4 笔，合计 48.00），演示多笔账单的边界 |
 | `excel_import_30.xlsx` | `fixtures/` | 30 行 × 5 列 Excel 批量导入样本 |
 | `alert_fixture.json` | `fixtures/` | 4 条预算 + 5 笔流水，触发橙 / 红提醒横幅 |
 | `two_month_ledger.json` | `fixtures/` | 6 个场景的双月归因夹具（手算预期） |
@@ -53,10 +55,21 @@
 - 写入独立演示账本，不进个人明细 / 统计 / 预算。
 
 ### 三张小票 PNG（真实本地 OCR）
-
 - 「记账对话」→「＋」→「相册识别」→ 选图 → 在草稿卡上确认入库。
 - 预期：咖啡 `50.00` / 云咖 CLOUD COFFEE / 餐饮；地铁 `4.00` / 深圳地铁 / 交通；外卖 `43.50` / 黄焖鸡米饭 / 餐饮。
 - 识别只出草稿，**确认后才入账**；金额与商户可在卡片上改。
+
+### 微信支付截图 / 账单列表（真实截图，演示边界）
+
+这两张是真实微信截图（已裁掉交易单号），用来演示**"识别不准时怎么改"**，不作为 OCR 准确率样本：
+
+| 文件 | 内容 | 本地 OCR 实测 |
+|---|---|---|
+| `wechat_pay_detail.jpg` | 广东金融学院 `15.75`，2026-12-05 16:41，商品：农家一碗香木桶饭 | 金额被误读成 `75.00`、商户未识别、日期正确；在草稿卡上改成 `15.75`、商户「广东金融学院」、类别「餐饮」即可 |
+| `wechat_bill_list.jpg` | 4 笔：`15.75`、`15.75`（12-03）、`1.50`（湘小悦总店 12-02）、`15.00`（12-02），合计 `48.00` | 单票据本地 OCR 会报「账单识别失败」；多笔列表需要视觉模型 / Dify，或改用 Excel / 文本逐条录入 |
+
+- 用法：与三张小票相同，走「＋ → 相册识别」；失败时页面会提示改用文本输入，不会静默丢数据。
+- 想提升这类深色截图的识别率，配置 `VISION_API_KEY` + `VISION_MODEL`（视觉模型），见 `.env.example`。
 
 ### `excel_import_30.xlsx`（Excel 批量导入）
 
@@ -110,6 +123,7 @@ python scripts/load_two_month_ledger.py --mode api --case growth --verify   # �
 5. `python scripts/load_alert_fixture.py --mode api --verify` → 刷新看橙 / 红横幅 → 演示重播。
 6. `python scripts/load_two_month_ledger.py --mode api --case growth --verify` → 核对 `100 = 40 + 60`。
 7. 统计页看「本月洞察」→ 明细页导出 Excel → 记录页演示退款 / 撤销恢复（新功能，可选）。
+8. 相册识别 `wechat_pay_detail.jpg` → 把误读的 `75.00` 改成 `15.75`、补商户「广东金融学院」，演示"识别不准也能救"。
 
 ## 五、注意事项
 
