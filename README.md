@@ -197,6 +197,23 @@ python frontend/mobile_app.py
 
 密钥填写在本机 `.env` 或系统环境变量，真实值不进入 Git、镜像和源码交付包。修改后重启对应后端；Docker 使用 `docker compose up -d --force-recreate backend`，仅 `restart` 不会重新读取 Compose 环境配置。
 
+**仓库不附带 `.env`**：`.env` 被 `.gitignore` 排除，评审拿到的是 `.env.example`（值全空）。按下面的方式二选一：
+
+```bash
+cp .env.example .env        # 不填任何 Key：规则解析 + 本地 OCR + 演示数据全部可用
+# 或：在 .env 里填自己的 LLM / Dify / 语音 / 视觉 Key，启用对应云端能力
+```
+
+### 零密钥能用到什么
+
+| 能力 | 不填 Key | 填自己的 Key |
+|---|---|---|
+| 文本记账、查账、统计、预算、提醒、演示数据 | ✅ 规则解析 | ✅ 走模型（失败自动回退规则） |
+| 小票 OCR（三张 AIGC 小票） | ✅ Docker 默认装本地 OCR | ✅ 可选云端 |
+| 支付截图 / 账单列表 | ⚠️ 本地 OCR 易误读 | ✅ `VISION_*`（如百炼 `qwen3-vl-plus`） |
+| 语音记账 | ❌ 返回明确错误，提示改用文本 | ✅ `ASR_*`（百炼 `qwen3-asr-flash`） |
+| Dify 工作流 | ❌ 回退规则解析 | ✅ `LLM_PROVIDER=dify` + `DIFY_API_KEY` |
+
 ### 文本与 Dify
 
 - 直连文本模型设置 `LLM_PROVIDER=openai`、`LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL`。
@@ -262,7 +279,7 @@ python scripts/check_asr.py path/to/recording.wav
 - 单人账本演示：登录是验证码流程，未做公网多租户隔离与短信服务；手机号登录共用 `DEFAULT_USER_ID`。
 - 多币种、RAG、公网在线 Demo 未实现。
 - 模型能力未做规模化评测：Dify 工作流、云端语音、视觉 OCR 都需要接收方自己的有效 Key 与额度；仓库不附带 Key，也不保证特定票据的识别准确率。
-- 本地 OCR 与云端识别是两套引擎：本地不需要密钥但速度与精度有限，云端需要配置。
+- 本地 OCR 与云端识别是两套引擎：本地不需要密钥但速度与精度有限，云端需要配置。深色支付截图、手写体金额与账单列表用本地 OCR 容易误读；配 `VISION_API_KEY` + `VISION_MODEL`（如百炼 `qwen3-vl-plus`）后支付截图与账单列表可正确识别（见 `fixtures/README.md` 实测对比）。
 - 手机浏览器录音通常要求 HTTPS 安全上下文，局域网 HTTP 页面只能用文本与文件上传。
 - `data/` 里的个人流水不会通过 Git 同步。
 
