@@ -93,6 +93,14 @@ python scripts/load_two_month_ledger.py --mode api --case growth --verify   # �
 - 对话里手写：「昨天打车 32 块」→ 草稿；「打车」→ 反问金额；「帮我用信用卡套现」→ 越界拒绝。
 - 语音：点麦克风现场说一句；无密钥时会提示改用文本（可设 `ASR_PROVIDER=mock` 离线演示）。
 
+### 本轮新增功能（演示时可顺带展示）
+
+- **消费洞察**：统计页「本月洞察」卡，看商户 / 类别排行、每日序列与上月同期对比（`GET /stats/insights?month=`）。
+- **导出 Excel**：明细页「按当前筛选导出 Excel」，下载 `.xlsx`。
+- **退款 / 撤销 / 恢复**：记录页登记退款（需退款金额）；撤销后行变灰，可点「恢复记录」找回。
+- **AA / 垫付**：草稿阶段选分摊口径，记录页登记待收并结算。
+- **模板**：对话里说一句常用账目建模板，之后一键套用（初始为空，需要先建一个）。
+
 ## 四、推荐演示动线
 
 1. 演示入口 → 一键灌入 60 笔 → 统计与查账。
@@ -101,6 +109,7 @@ python scripts/load_two_month_ledger.py --mode api --case growth --verify   # �
 4. 记账对话 → 手写一句话看解析 / 追问 / 拒绝；再现场用麦克风演示语音。
 5. `python scripts/load_alert_fixture.py --mode api --verify` → 刷新看橙 / 红横幅 → 演示重播。
 6. `python scripts/load_two_month_ledger.py --mode api --case growth --verify` → 核对 `100 = 40 + 60`。
+7. 统计页看「本月洞察」→ 明细页导出 Excel → 记录页演示退款 / 撤销恢复（新功能，可选）。
 
 ## 五、注意事项
 

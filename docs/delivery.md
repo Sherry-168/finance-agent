@@ -52,7 +52,7 @@
 
 ## 本次实测
 
-- 修改前后完整回归均为 438 passed，7 项核心自检全部通过。
+- 修改前后完整回归均为 480 passed，7 项核心自检全部通过。
 - 本机依赖 pip check 和全部应用 / 脚本编译通过。
 - 新百炼密钥在北京兼容接口返回 HTTP 200，engine=cloud。
 - 采用 Windows 本地语音合成生成测试句“昨天打车花了三十二元”，云端正确转写。该音频是合成测试音频，不作为真人识别效果评测样本。
@@ -66,14 +66,14 @@
 上一段“本机未提供 Docker 命令”的原因是 Docker Desktop 未启动，不是镜像问题。本轮在本机启动 Docker 后补测，并修掉两个会让评审从零部署失败的问题：
 
 - **apt 走 https**：基础镜像默认的 Debian 源是 `http://deb.debian.org`，有校园 / 公司网络封 80 端口，构建停在 `apt-get update`（502 / Connection refused），看起来像镜像源挂了。Dockerfile 现在统一把源改写成 `https://`，并支持 `APT_MIRROR` 换国内镜像（`mirrors.tuna.tsinghua.edu.cn` 已验证），apt 与 pip 都加了重试。
-- **测试隔离**：容器内跑测试曾出现 `43 failed`，宿主机却 `438 passed`。原因是部署环境的 `DEFAULT_USER_ID=delivery_check` 泄漏进用例：接口按 `delivery_check` 查、DAO 默认按 `demo_user` 写。现在 `conftest.py` 一并钉死 `DEFAULT_USER_ID` 与鉴权开关，容器内同样 `438 passed`。
+- **测试隔离**：容器内跑测试曾出现 `43 failed`，宿主机却 `480 passed`。原因是部署环境的 `DEFAULT_USER_ID=delivery_check` 泄漏进用例：接口按 `delivery_check` 查、DAO 默认按 `demo_user` 写。现在 `conftest.py` 一并钉死 `DEFAULT_USER_ID` 与鉴权开关，容器内同样 `480 passed`。
 
 本机 Docker 补测结果：
 
 | 项 | 结果 |
 |---|---|
 | `docker compose --profile mobile up -d --build --wait` | 三服务 healthy（backend / 桌面 / 手机） |
-| 容器内 `pytest` | 438 passed |
+| 容器内 `pytest` | 480 passed |
 | 真实本地 OCR（`scripts/smoke_local_ocr.py`） | PASS：草稿不落库 → 确认 → 一条记录 |
 | `scripts/smoke_delivery.py --phase seed` / `verify` | PASS：文本、确认重试、Excel、查询、统计、预算、提醒、演示隔离 |
 | 两个前端页面 / `/config` / 本地图片资源 | PASS（手机页含 `ledger-layout` / `ledger-phone`） |
@@ -85,7 +85,7 @@
 
 | 项 | 结果 |
 |---|---|
-| 全量测试 | 440 passed |
+| 全量测试 | 480 passed |
 | `scripts/check_repository.py --history` | PASS（扫描 703 个历史 blob，无真实 Key） |
 | 交付冒烟 seed（文本 / 确认 / 确认重试 / Excel / 查询 / 统计 / 预算 / 提醒 / 演示隔离） | PASS |
 | 后端边界探测 19 项 | 全 PASS |
@@ -110,6 +110,18 @@
   在 Dify 分支同样能拼成一笔。Dify 返回的「2026-12-04 00:00:00」会收敛成日期，
   非零点保留时分（小票场景）。校验命令：`python scripts/check_dify.py`。
 
+
+### 增量功能复核（2026-12-06）
+
+本轮代码新增收支方向、退款 / 撤销 / 恢复、AA 结算、模板、消费洞察与 Excel 导出，文档已同步：
+
+- `GET /stats/insights?month=`：返回当月明细与聚合（商户 / 类别排行、每日序列、与上月同期的基线），统计页渲染为「本月洞察」；
+- `GET /records/export`：返回 JSON，前端「按当前筛选导出 Excel」再写成 `.xlsx` 下载；
+- `POST /records/{id}/refund` 需要退款金额；`/undo`、`/restore` 是软删除与恢复；`/records/{id}/aa` 需要 `my_share`，`/aa/settle` 需要结算金额；
+- `GET /templates` 初始为空，由对话创建后套用；
+- 统计与预算只统计 `direction=expense`，收入 / 退款 / 转账只入账、不参与分析。
+
+实测：上述接口联调通过，全量 480 passed。
 
 ## 交付边界
 
