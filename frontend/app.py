@@ -179,6 +179,35 @@ ICON_A11Y_JS = """() => {
   });
 }"""
 
+# 桌面端 composer 吸底：按视口动态设定对话列高度（顶部提醒条高度会变，写死 calc 不可靠），
+# 配合 CSS 的 flex 列 + 消息区弹性自滚动，使 composer 始终贴在可视区内的列底；无需 fixed。
+PIN_COMPOSER_JS = """() => {
+  const pin = () => {
+    const main = document.querySelector('.fa-chat-main');
+    if (!main || window.innerWidth <= 900) return;
+    const r = main.getBoundingClientRect();
+    const h = Math.max(260, window.innerHeight - r.top - 16);
+    main.style.setProperty('align-self', 'start', 'important');
+    main.style.setProperty('height', h + 'px', 'important');
+    main.style.setProperty('max-height', h + 'px', 'important');
+    main.style.setProperty('min-height', '0', 'important');
+    const chat = main.querySelector('.fa-chat');
+    if (chat) {
+      chat.style.setProperty('flex', '1 1 0', 'important');
+      chat.style.setProperty('height', 'auto', 'important');
+      chat.style.setProperty('min-height', '0', 'important');
+      chat.style.setProperty('overflow-y', 'auto', 'important');
+    }
+  };
+  window.__faPinComposer = pin;
+  if (!window.__faComposerPinBound) {
+    window.__faComposerPinBound = true;
+    window.addEventListener('resize', () => window.__faPinComposer?.());
+  }
+  pin();
+  [150, 600, 1500, 3000].forEach(t => setTimeout(pin, t));
+}"""
+
 # 把全局横幅组件移动到「对话记账」标题右侧；组件本体与 Gradio 事件绑定不变。
 PLACE_BANNER_JS = """() => {
   const head = document.querySelector('.fa-view-head');
@@ -1272,6 +1301,20 @@ def create_app() -> gr.Blocks:
         demo.load(
             fn=None, inputs=None, outputs=None,
             js=ICON_A11Y_JS, show_progress="hidden",
+        )
+        demo.load(
+            fn=None, inputs=None, outputs=None,
+            js=PIN_COMPOSER_JS, show_progress="hidden",
+        )
+        # 对话页按需渲染，首屏 load 时可能还没有 .fa-chat-main；
+        # 侧栏与原生页签两条进入路径都重新执行，避免输入栏被旧固定高度裁切。
+        nav_chat.click(
+            fn=None, inputs=None, outputs=None,
+            js=PIN_COMPOSER_JS, show_progress="hidden",
+        )
+        chat_tab_item.select(
+            fn=None, inputs=None, outputs=None,
+            js=PIN_COMPOSER_JS, show_progress="hidden",
         )
         demo.load(
             fn=None, inputs=None, outputs=None,

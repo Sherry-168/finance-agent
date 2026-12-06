@@ -7397,3 +7397,73 @@ body{
         overflow-y:auto!important;
     }
 }
+
+/* ==================================================================
+   本轮 UI 微调（2026-12-06）
+   1) 常用模板行：下拉加长、label 与输入框同行齐平、两按钮协调缩小且字体随按钮
+   2) fa-tip-close：补「好的」对勾图标（原为空白按钮，看不出含义）
+   3) 桌面端 composer：悬浮固定在界面底部，滚动时始终可见
+   ================================================================== */
+
+/* ---- 1) 常用模板行 ---- */
+.fa-template-row{
+    display:flex!important;align-items:center!important;
+    gap:10px!important;flex-wrap:nowrap!important;width:100%!important;
+}
+.fa-template-row .fa-template-dd{flex:1 1 0!important;min-width:0!important;width:auto!important}
+.fa-template-dd .container{display:flex!important;align-items:center!important;gap:8px!important}
+.fa-template-dd .container > span[data-testid="block-info"]{
+    margin:0!important;padding:0!important;white-space:nowrap!important;
+    flex:0 0 auto!important;font-size:13px!important;font-weight:600!important;
+}
+.fa-template-dd .container > .wrap{flex:1 1 auto!important;min-width:0!important}
+.fa-template-dd input[role="combobox"]{font-size:13px!important;height:38px!important}
+.fa-template-row .fa-template-use,
+.fa-template-row .fa-template-refresh{
+    flex:0 0 auto!important;width:auto!important;min-width:0!important;
+    height:40px!important;min-height:40px!important;
+    font-size:13px!important;line-height:1!important;
+    padding:0 16px!important;border-radius:10px!important;white-space:nowrap!important;
+}
+.fa-template-row .fa-template-refresh{padding:0 14px!important}
+/* 窄屏：模板行换行，下拉独占一行避免被压扁 */
+@media (max-width:1200px){
+    .fa-template-row{flex-wrap:wrap!important}
+    .fa-template-row .fa-template-dd{flex:1 1 100%!important}
+}
+
+/* 窄桌面仍保留右侧草稿栏，例句改为单行横滑，避免三行 chips 把消息区压没。 */
+@media (min-width:901px) and (max-width:1200px){
+    .ledger-shell .ledger-center.ledger-center .fa-example-chips.fa-example-chips{
+        flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;
+        scrollbar-width:none!important;
+    }
+    .ledger-shell .ledger-center.ledger-center .fa-example-chips.fa-example-chips::-webkit-scrollbar{display:none!important}
+    .ledger-shell .ledger-center.ledger-center .fa-example-chip.fa-example-chip{
+        flex:0 0 auto!important;white-space:nowrap!important;
+    }
+}
+
+/* ---- 2) tip-close「好的」对勾图标 ---- */
+.fa-tip-close{display:inline-flex!important;align-items:center!important;justify-content:center!important}
+.fa-tip-close::before{
+    content:""!important;display:block!important;width:18px!important;height:18px!important;
+    background-repeat:no-repeat!important;background-position:center!important;background-size:contain!important;
+    background-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%230F9D8A'%20stroke-width='2.4'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M5%2012l4%204L19%206'/%3E%3C/svg%3E")!important;
+}
+
+/* ---- 3) 桌面端 composer 吸底：对话列 flex + 消息区弹性自滚动 + composer 在列底（正常文档流）。
+   列高由 PIN_COMPOSER_JS 按视口动态设定（顶部提醒条高度会变，写死 calc 不可靠），
+   因此 composer 始终贴在可视区内的列底，无需 fixed，避免 fixed 包含块被祖先抢走的问题。 ---- */
+@media (min-width:901px){
+    .fa-chat-main.fa-chat-main.fa-chat-main{
+        display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;
+        overflow:hidden!important;align-self:start!important;
+    }
+    .ledger-shell .ledger-center.ledger-center .fa-chat.fa-chat{
+        flex:1 1 0!important;height:auto!important;min-height:0!important;max-height:none!important;overflow-y:auto!important;
+    }
+    .fa-composer-wrap.fa-composer-wrap.fa-composer-wrap{
+        flex:0 0 auto!important;margin:0!important;
+    }
+}
