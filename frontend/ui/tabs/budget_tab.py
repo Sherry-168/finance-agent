@@ -110,10 +110,12 @@ def _budget_dimensions(custom):
 
 def build_budget_tab() -> dict:
     today = date.today().strftime("%Y-%m")
-    with gr.Row(equal_height=False):
-        with gr.Column(scale=2, elem_classes=["fa-panel"]):
-            gr.HTML(c.section_head("设定月度预算", "类别预算与总额预算双维度"))
-            month_input = gr.Textbox(label="月份", value=today, placeholder="2026-11", elem_classes=["fa-month-input"], elem_id="budget-month-input")
+    with gr.Row(equal_height=False, elem_classes=["fa-budget-layout"]):
+        with gr.Column(scale=2, elem_classes=["fa-panel", "fa-budget-form"]):
+            gr.HTML(c.section_head("设定月度预算"))
+            with gr.Row(elem_classes=["fa-budget-primary-fields"]):
+                month_input = gr.Textbox(label="月份", value=today, placeholder="2026-11", min_width=0, elem_classes=["fa-month-input"], elem_id="budget-month-input")
+                amount_input = gr.Number(label="预算金额 (¥)", minimum=0.01, precision=2, min_width=0)
             category_input = gr.Dropdown(
                 label="预算维度",
                 choices=_budget_dimensions([]),
@@ -121,14 +123,12 @@ def build_budget_tab() -> dict:
                 elem_id="budget-category-input",
             )
             bind_category_editor = build_category_editor()
-            amount_input = gr.Number(label="预算金额 (¥)", minimum=0.01, precision=2)
-            with gr.Row(elem_classes=["fa-toolbar"]):
+            with gr.Row(elem_classes=["fa-toolbar", "fa-budget-actions"]):
                 save_btn = gr.Button("保存预算", variant="primary")
                 refresh_btn = gr.Button("查看进度", variant="secondary")
             gr.HTML(
                 c.tip(
-                    "同一月份同一维度重复设定时按后端规则覆盖；使用率由后端计算，"
-                    "前端只按 used_ratio 渲染颜色。"
+                    "再次保存同一月份、同一维度的预算，会更新原金额。"
                 )
             )
 

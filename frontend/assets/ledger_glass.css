@@ -7426,10 +7426,81 @@ body{
     padding:0 16px!important;border-radius:10px!important;white-space:nowrap!important;
 }
 .fa-template-row .fa-template-refresh{padding:0 14px!important}
+
+.ledger-page .fa-voided-filter.fa-voided-filter{
+    flex:0 0 auto!important;
+    width:auto!important;
+    padding:0 8px!important;
+    align-self:center!important;
+}
+.ledger-page .fa-voided-filter label{
+    display:flex!important;
+    flex-direction:row!important;
+    align-items:center!important;
+    gap:8px!important;
+    margin:0!important;
+}
+.ledger-page .fa-voided-filter input[type="checkbox"]{
+    appearance:auto!important;
+    width:16px!important;
+    min-width:16px!important;
+    height:16px!important;
+    min-height:16px!important;
+    margin:0!important;
+    padding:0!important;
+    accent-color:#8756c8;
+}
+.ledger-budget .fa-budget-form.fa-budget-form{
+    gap:12px!important;
+    min-width:min(300px,100%)!important;
+}
+.ledger-budget .fa-budget-form .fa-section-head{margin-bottom:0!important}
+.ledger-budget .fa-budget-primary-fields.fa-budget-primary-fields{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr);
+    gap:10px!important;
+}
+.ledger-budget .fa-budget-primary-fields > *{min-width:0!important;width:100%!important}
+.ledger-budget .fa-budget-primary-fields > .form{display:flex!important;flex-direction:column!important;gap:16px!important}
+.ledger-budget .fa-budget-primary-fields > .form > *{width:100%!important;min-width:0!important;flex:none!important}
+.ledger-budget .fa-budget-form .fa-custom-category-tools{padding-inline:12px!important;box-sizing:border-box!important}
+.ledger-page .fa-records-actions{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:10px!important}
+.ledger-page .fa-records-actions > button{flex:0 0 auto!important;min-width:84px!important;height:40px!important;margin:0!important}
+.ledger-page .fa-records-actions .fa-voided-filter{padding:0!important;margin:0!important;overflow:visible!important}
+.ledger-page .fa-records-period > .form{display:flex!important;gap:16px!important;flex-wrap:wrap!important;background:transparent!important;box-shadow:none!important}
+.ledger-page .fa-records-period > .form > .block{flex:1 1 200px!important;min-width:0!important;padding:8px 0!important;box-shadow:none!important;background:transparent!important}
+.ledger-page .fa-records-period > .form{overflow:visible!important}
+.ledger-page .fa-records-period .block{overflow:visible!important;height:auto!important}
+.ledger-page .fa-records-period .container > .wrap{height:40px!important;min-height:40px!important;box-sizing:border-box!important}
+.ledger-page .fa-records-period .fa-date-trigger{height:40px!important;min-height:40px!important}
+.ledger-budget .fa-budget-primary-fields > .form{background:transparent!important;box-shadow:none!important;border:0!important}
+.ledger-page .fa-records-actions .fa-voided-filter label{border:1px solid #ded3fc!important;border-radius:999px!important;padding:0 16px!important;min-height:40px!important;box-sizing:border-box!important;cursor:pointer!important;color:#7c60cf!important;background:white!important}
+.ledger-page .fa-records-actions .fa-voided-filter label:has(input:checked){background:#eee7fb!important;border-color:#9d7cdb!important}
+.ledger-page .fa-records-actions .fa-voided-filter input[type="checkbox"]{position:absolute!important;opacity:0!important;width:1px!important;min-width:1px!important}
+.ledger-page .fa-records-actions .fa-voided-filter label:focus-within{outline:2px solid #9d7cdb!important;outline-offset:2px!important}
+.ledger-budget .fa-budget-form .fa-custom-category-tools{margin:0!important;min-height:0!important}
+.ledger-budget .fa-budget-actions.fa-budget-actions{gap:8px!important;margin:0!important}
+.ledger-budget .fa-budget-layout{align-items:start!important}
+@media (max-width:760px){
+    .ledger-budget .fa-budget-layout > .column{flex-basis:100%!important;min-width:0!important}
+}
 /* 窄屏：模板行换行，下拉独占一行避免被压扁 */
 @media (max-width:1200px){
     .fa-template-row{flex-wrap:wrap!important}
     .fa-template-row .fa-template-dd{flex:1 1 100%!important}
+}
+
+@media (max-height:650px){
+    .ledger-shell .fa-chat-main.fa-chat-main.fa-chat-main{
+        height:auto!important;
+        overflow:visible!important;
+    }
+    .ledger-shell .fa-chat-main.fa-chat-main > .fa-chat.fa-chat{
+        flex:0 0 auto!important;
+        min-height:160px!important;
+        max-height:280px!important;
+        overflow-y:auto!important;
+    }
 }
 
 /* 窄桌面仍保留右侧草稿栏，例句改为单行横滑，避免三行 chips 把消息区压没。 */

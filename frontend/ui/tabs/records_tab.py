@@ -9,7 +9,9 @@ Day 4 契约（docs/api.md §2.4）：
 
 import re
 import math
-from datetime import date
+from datetime import date, timedelta
+import calendar
+import uuid
 
 import gradio as gr
 
@@ -28,6 +30,52 @@ from ui.category_editor import build_category_editor
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _SOURCE_LABELS = {"text": "对话", "ocr": "小票", "manual": "手动"}
 _ALL = "全部"
+
+
+def period_dates(period, anchor):
+    """Calculate inclusive calendar bounds; custom dates stay untouched."""
+    if period == "自定义":
+        return gr.update(), gr.update()
+    try:
+        day = date.fromisoformat((anchor or "").strip())
+    except ValueError:
+        raise gr.Error("基准日期请输入有效的 YYYY-MM-DD 日期")
+    if period == "按年":
+        start, end = date(day.year, 1, 1), date(day.year, 12, 31)
+    elif period == "按月":
+        start, end = day.replace(day=1), day.replace(day=calendar.monthrange(day.year, day.month)[1])
+    elif period == "近七天":
+        start, end = day - timedelta(days=6), day
+    else:
+        start = end = day
+    return start.isoformat(), end.isoformat()
+
+
+def add_manual_entry(kind, amount, occurred, category, merchant, note, confirm, draft_id):
+    if not confirm:
+        return "请核对金额、日期和类型，再勾选确认。", draft_id
+    mapping = {"支出": ("expense", category), "收入": ("income", "收入"),
+               "工资": ("income", "工资"), "还款": ("transfer", "还款"), "转账": ("transfer", "转账")}
+    direction, resolved = mapping[kind]
+    try:
+        result = api.create_record(dict(amount=amount, occurred_at=occurred, category=resolved,
+            direction=direction, merchant=merchant or None, note=note or None,
+            raw_text=f"手动录入：{kind}", source="manual", draft_id=draft_id))
+    except api.ApiError as exc:
+        return f"保存失败：{exc.message}", draft_id
+    return f"已保存{kind}，记录 ID {result['id']}。请按对应日期查询查看。", draft_id
+
+
+def add_refund_entry(record_id, amount, confirm):
+    if not confirm:
+        return "请核对原消费记录 ID 和退款金额，再勾选确认。", False
+    if not _as_int(record_id):
+        return "请输入原消费记录 ID。", False
+    try:
+        result = api.request("POST", f"/records/{int(record_id)}/refund", json_body={"amount": amount})
+    except api.ApiError as exc:
+        return f"退款登记失败：{exc.message}", False
+    return f"退款已登记，记录 ID {result['id']}，已关联原消费。", False
 
 
 def _fmt_amount(value) -> str:
@@ -378,6 +426,9 @@ def batch_confirm_text(picked):
 def build_records_tab() -> dict:
     gr.HTML(c.section_head("消费明细", "按时间与类别筛选，支持修正与删除"))
 
+    with gr.Row(elem_classes=["fa-records-period"]):
+        period_input = gr.Dropdown(label="时间范围", choices=["按年", "按月", "按日", "近七天", "自定义"], value="自定义", filterable=False, min_width=140)
+        anchor_input = gr.Textbox(label="基准日期（选择要查询的年、月或日）", value=date.today().isoformat(), min_width=200, elem_classes=["fa-date-input"])
     with gr.Row(elem_classes=["fa-toolbar", "fa-records-filter"]):
         start_input = gr.Textbox(label="开始日期", placeholder="2026-11-01", scale=2, elem_classes=["fa-date-input"], elem_id="records-start-input")
         end_input = gr.Textbox(label="结束日期", placeholder="2026-11-30", scale=2, elem_classes=["fa-date-input"], elem_id="records-end-input")
@@ -390,11 +441,46 @@ def build_records_tab() -> dict:
             elem_id="records-page-size-input",
         )
         search_btn = gr.Button("查询", variant="primary", scale=1, elem_id="records-search-btn")
-        reset_btn = gr.Button("重置", variant="secondary", scale=1)
-        manage_btn = gr.Button("管理", variant="secondary", scale=1, elem_classes=["fa-manage-btn"])
-        show_deleted_chk = gr.Checkbox(label="只看已撤销", value=False, scale=1)
+    with gr.Row(elem_classes=["fa-records-actions"]):
+        reset_btn = gr.Button("重置", variant="secondary", scale=0, min_width=0)
+        manage_btn = gr.Button("管理", variant="secondary", scale=0, min_width=0, elem_classes=["fa-manage-btn"])
+        show_deleted_chk = gr.Checkbox(
+            label="仅看已撤销", value=False, scale=0, min_width=0,
+            container=False, elem_classes=["fa-voided-filter"],
+        )
 
-    bind_category_editor = build_category_editor()
+        custom_category_btn = gr.Button("＋ 自定义类别", variant="secondary", scale=0, min_width=0)
+    bind_category_editor = build_category_editor(custom_category_btn)
+    gr.on(triggers=[period_input.change, anchor_input.change], fn=period_dates,
+          inputs=[period_input, anchor_input], outputs=[start_input, end_input])
+
+    with gr.Accordion("新增收支 / 工资 / 还款", open=False):
+        gr.Markdown("工资计入收入；还款按资金转出记录，不重复计入消费预算。利息或手续费请另记为支出。")
+        manual_key = gr.State(lambda: "manual_" + uuid.uuid4().hex)
+        with gr.Row():
+            manual_kind = gr.Dropdown(label="记账类型", choices=["支出", "收入", "工资", "还款", "转账"], value="支出", min_width=140)
+            manual_amount = gr.Number(label="金额（元）", minimum=0.01, precision=2, min_width=140)
+            manual_date = gr.Textbox(label="日期 YYYY-MM-DD", value=date.today().isoformat(), min_width=140)
+        with gr.Row():
+            manual_category = gr.Dropdown(label="支出类别", choices=CATEGORIES, value=CATEGORIES[0], min_width=140)
+            manual_merchant = gr.Textbox(label="商户 / 收付款方", min_width=140)
+            manual_note = gr.Textbox(label="备注", min_width=140)
+        manual_confirm = gr.Checkbox(label="已核对，确认入账", value=False)
+        manual_save = gr.Button("保存这笔账", variant="primary")
+        manual_status = gr.Textbox(label="保存结果", interactive=False)
+        manual_fields = [manual_kind, manual_amount, manual_date, manual_category, manual_merchant, manual_note]
+        gr.on(triggers=[field.input for field in manual_fields],
+              fn=lambda: ("manual_" + uuid.uuid4().hex, False), outputs=[manual_key, manual_confirm])
+        manual_save.click(add_manual_entry, inputs=[*manual_fields, manual_confirm, manual_key], outputs=[manual_status, manual_key])
+    with gr.Accordion("登记关联退款", open=False):
+        gr.Markdown("在下方明细中找到原消费 ID，再登记退款。当前支持当月原消费的全部或部分退款，累计退款不能超过原金额。")
+        with gr.Row():
+            refund_id = gr.Number(label="原消费记录 ID", precision=0, minimum=1)
+            refund_amount = gr.Number(label="退款金额（元）", precision=2, minimum=0.01)
+        refund_confirm = gr.Checkbox(label="已核对原消费与退款金额", value=False)
+        refund_btn = gr.Button("确认登记退款")
+        refund_status = gr.Textbox(label="退款结果", interactive=False)
+        refund_btn.click(add_refund_entry, inputs=[refund_id, refund_amount, refund_confirm], outputs=[refund_status, refund_confirm])
 
     with gr.Accordion('账单导出', open=False):
         export_btn = gr.Button('按当前筛选导出 Excel')
@@ -524,7 +610,9 @@ def build_records_tab() -> dict:
     reset_btn.click(
         reset_filters,
         outputs=[*list_outputs, start_input, end_input, category_input, page_size_input, show_deleted_chk],
-    ).then(clear_pick, inputs=None, outputs=clear_pick_outputs)
+    ).then(clear_pick, inputs=None, outputs=clear_pick_outputs).then(
+        lambda: "自定义", outputs=period_input
+    )
 
     table.select(
         load_row,
