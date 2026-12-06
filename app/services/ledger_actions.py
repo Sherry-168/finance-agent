@@ -96,7 +96,7 @@ def modify_record(
             fields[key] = updates[key]
     dao.update_record(conn, record_id, fields, user_id=user_id)
     # 改金额/月份后重扫通知，避免预算/超支提示过期
-    record = dao.get_record(conn, record_id, include_deleted=True)
+    record = dao.get_record(conn, record_id, include_deleted=True, user_id=user_id)
     refresh_notifications(conn, (record.get("occurred_at") or dt.date.today().isoformat())[:10], user_id=user_id)
     return record
 
@@ -123,7 +123,7 @@ def create_refund(
 
     跨月关联会抛 ValueError（产品决策：退款只关联当月消费）。
     """
-    original = dao.get_record(conn, original_id, include_deleted=True)
+    original = dao.get_record(conn, original_id, include_deleted=True, user_id=user_id)
     if original is None or original.get("user_id") != user_id:
         raise ValueError("找不到这笔消费，无法关联退款")
     if original.get("direction") != "expense" or original.get("deleted"):
@@ -202,7 +202,7 @@ def mark_aa_expense(
     debtor: str | None = None,
 ) -> dict[str, Any]:
     """把一笔已存在的支出标记为 AA 垫付：用记录金额当总额，本人承担 my_share。"""
-    record = dao.get_record(conn, record_id, include_deleted=True)
+    record = dao.get_record(conn, record_id, include_deleted=True, user_id=user_id)
     if record is None or record.get("user_id") != user_id:
         raise ValueError("找不到这笔记录")
     if record.get("direction") != "expense" or record.get("deleted"):
@@ -227,12 +227,12 @@ def mark_aa_expense(
         },
         user_id=user_id,
     )
-    return dao.get_record(conn, record_id, include_deleted=True)
+    return dao.get_record(conn, record_id, include_deleted=True, user_id=user_id)
 
 
 def aa_settle(conn, record_id: int, amount_yuan: float, user_id: str = DEFAULT_USER_ID) -> dict[str, Any]:
     """对一笔 AA 记录登记收款：aa_settled 累加，更新状态 open→partial→settled。"""
-    record = dao.get_record(conn, record_id, include_deleted=True)
+    record = dao.get_record(conn, record_id, include_deleted=True, user_id=user_id)
     if record is None or record.get("user_id") != user_id:
         raise ValueError("找不到这笔 AA 记录")
     add_cents = yuan_to_cents(float(amount_yuan))
@@ -245,7 +245,7 @@ def aa_settle(conn, record_id: int, amount_yuan: float, user_id: str = DEFAULT_U
         "aa_settled_cents": new_settled,
         "aa_status": _aa_status(receivable, new_settled),
     }, user_id=user_id)
-    updated = dao.get_record(conn, record_id, include_deleted=True)
+    updated = dao.get_record(conn, record_id, include_deleted=True, user_id=user_id)
     return updated
 
 

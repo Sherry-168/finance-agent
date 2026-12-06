@@ -123,6 +123,14 @@
 
 实测：上述接口联调通过，全量 480 passed。
 
+**容器复验（2026-12-06）**：用 `.env.example`（零密钥）+ 旧 schema 的 `data/finance.db` 构建启动，
+三服务 healthy；容器内 481 passed；迁移自动补上 `direction / refund_of / aa_*` 列；
+真实本地 OCR PASS；双前端页面与图片正常；重建 backend 后流水数不变。
+
+**顺带修掉一个账务 bug**：退款与 AA 的内部查询漏传 `user_id`，会落到 DAO 默认的 `demo_user`；
+把 `DEFAULT_USER_ID` 配成别的账号（如 `delivery_check`）时退款 / AA 会报「找不到这笔消费」。
+已改为按当前用户查询，并补了一条非默认用户的回归用例。
+
 ## 交付边界
 
 无真实密钥时仍可启动、使用文本规则解析、本地 OCR、统计和预算。云端语音与 Dify 需要接收方自己的有效配置。提供真实密钥不会自动完成账号授权、配额或网络设置。
