@@ -285,7 +285,7 @@ python scripts/check_asr.py path/to/recording.wav
 
 未完成项与原因见下文「工程设计说明」链接。
 
-在已安装依赖的环境执行（当前 48 个测试文件、480 条用例全过）：
+在已安装依赖的环境执行（当前 48 个测试文件、481 条用例全过）：
 
 ```bash
 python -m pytest -q -p no:cacheprovider

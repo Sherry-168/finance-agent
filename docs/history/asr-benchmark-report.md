@@ -3,8 +3,8 @@
 - 生成时间：2026-11-27 20:22:35
 - 识别引擎：cloud（6 条）（调用方式：API http://127.0.0.1:8000/api/v1）
 - 识别模型：`qwen3.8-omni-flash`（协议 `omni`；全模态模型如 qwen3.8-omni-flash 通过文字指令要求阿拉伯数字金额）
-- manifest：`D:\桌面\finance-agent\data\asr_samples\manifest.csv`
-- 明细 CSV：`D:\桌面\finance-agent\data\asr_samples\benchmark_results.csv`
+- manifest：`data\asr_samples\manifest.csv`
+- 明细 CSV：`data\asr_samples\benchmark_results.csv`
 - 样本数：6，整体字符准确率 **100.0%**
 
 ## 按麦克风/设备
