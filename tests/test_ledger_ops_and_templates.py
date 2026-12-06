@@ -62,6 +62,32 @@ def test_list_deleted_filter_and_restore(api, conn):
     assert deleted_id in {it["id"] for it in after_active["items"]}
 
 
+def test_refund_and_aa_work_for_non_default_user(conn):
+    """非默认用户（DEFAULT_USER_ID 改成 delivery_check 之类）也要能退款 / 标记 AA。
+
+    回归：ledger_actions 内部 get_record 曾漏传 user_id，落到 DAO 默认 demo_user，
+    导致自定义账号下退款/AA 报「找不到这笔消费」。
+    """
+    from app.services import ledger_actions as ops
+
+    uid = "custom_user"
+    rid = dao.add_record(
+        conn,
+        {"amount_cents": 6600, "category": "餐饮", "occurred_at": "2026-12-05"},
+        user_id=uid,
+    )
+
+    refund_id = ops.create_refund(conn, rid, 20.0, user_id=uid, occurred_at="2026-12-06 10:00")
+    refund = dao.get_record(conn, refund_id, user_id=uid)
+    assert refund["direction"] == "refund" and refund["refund_of"] == rid
+
+    marked = ops.mark_aa_expense(conn, rid, 33.0, user_id=uid)
+    assert marked["aa_status"] == "open" and marked["aa_receivable_cents"] == 3300
+
+    settled = ops.aa_settle(conn, rid, 33.0, user_id=uid)
+    assert settled["aa_status"] == "settled"
+
+
 def test_refund_links_expense(api, conn):
     rid = _add(conn, amount_cents=20000, category="购物", merchant="淘宝")
     r = api.post(f"/api/v1/records/{rid}/refund", json={"amount": 100}).json()
