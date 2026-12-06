@@ -300,7 +300,7 @@ def _run_analysis(text: str, session_id: str, analysis_state: dict) -> tuple[dic
 def _recognize_core(file_path, history: list, *, excel=False) -> tuple:
     """预览小票或 Excel，返回共享的逐行确认状态。"""
     history = list(history or [])
-    label = "Excel 导入" if excel else "小票识别"
+    label = "Excel 导入" if excel else "账单识别"
     empty = (
         history, [], "", c.tip("请先选择要导入的 Excel 文件。" if excel else "请先选择一张小票图片。", kind="warn"),
         gr.update(choices=[], value=[]), gr.update(visible=False), [], [], {},
