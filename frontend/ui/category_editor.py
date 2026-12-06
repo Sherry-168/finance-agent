@@ -6,9 +6,10 @@ import api
 from ui import cards as c
 
 
-def build_category_editor():
+def build_category_editor(add_btn=None):
     with gr.Row(elem_classes=["fa-custom-category-tools"]):
-        add_btn = gr.Button("＋ 自定义类别", variant="secondary", size="sm", scale=0)
+        if add_btn is None:
+            add_btn = gr.Button("＋ 自定义类别", variant="secondary", size="sm", scale=0)
         with gr.Row(visible=False, elem_classes=["fa-custom-category-form"]) as form:
             name_input = gr.Textbox(
                 label="新类别名称", show_label=False, placeholder="新类别名称",

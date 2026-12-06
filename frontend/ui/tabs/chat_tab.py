@@ -1084,18 +1084,6 @@ def build_chat_tab() -> dict:
                     _COMPARE_QUESTION, elem_classes=["fa-example-chip"], scale=0,
                 )
 
-            # 常用账目模板：下拉选一个 → 点「用模板记一笔」直接生成确认草稿。
-            with gr.Row(elem_classes=["fa-template-row"]):
-                template_dd = gr.Dropdown(
-                    choices=_template_choice_options(),
-                    label="常用模板",
-                    allow_custom_value=False,
-                    scale=3,
-                    elem_classes=["fa-template-dd"],
-                )
-                template_use_btn = gr.Button("用模板记一笔", scale=1, elem_classes=["fa-template-use"])
-                template_refresh_btn = gr.Button("刷新", scale=0, elem_classes=["fa-template-refresh"])
-
             # 底部输入栏：＋ 展开附件面板 / 文本输入 / 语音输入占位 / 发送。
             # 图标统一用 CSS 数据 URI 绘制（见 style.css），避免系统字体把 ＋/➤/▣
             # 这类符号渲染成与文字重叠的图形。
@@ -1289,16 +1277,6 @@ def build_chat_tab() -> dict:
         respond_to_compare_shortcut,
         inputs=[chatbot, session_state, draft_state],
         outputs=respond_outputs,
-    )
-    template_use_btn.click(
-        apply_template_click,
-        inputs=[template_dd, chatbot, session_state, draft_state, analysis_state],
-        outputs=respond_outputs,
-    )
-    template_refresh_btn.click(
-        lambda: gr.update(choices=_template_choice_options()),
-        inputs=None,
-        outputs=[template_dd],
     )
 
     confirm_event = confirm_btn.click(

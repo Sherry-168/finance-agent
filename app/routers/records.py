@@ -43,6 +43,7 @@ class RecordCreateRequest(BaseModel):
     occurred_at: str = Field(..., description="消费时间，YYYY-MM-DD 或 YYYY-MM-DD HH:MM")
     raw_text: str = Field(..., description="用户原始输入 / OCR 原文，用于溯源")
     merchant: str | None = None
+    direction: Literal["expense", "income", "transfer", "refund"] | None = None
     note: str | None = None
     draft_id: str | None = Field(None, min_length=1, description="确认键，同一张草稿重试时原样传回")
     session_id: str | None = Field(None, description="多轮会话 id；确认成功后清掉该会话的待补全草稿")
@@ -148,6 +149,7 @@ def create_record(payload: RecordCreateRequest, conn: Any = Depends(get_db)) -> 
                 "merchant": payload.merchant,
                 "occurred_at": payload.occurred_at,
                 "note": payload.note,
+                "direction": payload.direction,
             },
             raw_text=payload.raw_text,
             draft_id=payload.draft_id,

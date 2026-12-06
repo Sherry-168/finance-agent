@@ -264,7 +264,8 @@ def commit_draft(
     else:
         # 收入 / 退款 / 转账保留「收入/退款/转账」类目标签，不走支出类目的归一化
         raw_cat = fields.get("category")
-        record["category"] = raw_cat if raw_cat in _DIRECTION_META_CATEGORY.values() else _DIRECTION_META_CATEGORY.get(direction, "其他")
+        allowed = {"income": {"收入", "工资"}, "transfer": {"转账", "还款"}, "refund": {"退款"}}
+        record["category"] = raw_cat if raw_cat in allowed.get(direction, set()) else _DIRECTION_META_CATEGORY.get(direction, "其他")
     if draft_id is not None:
         record_id, created = dao.confirm_once(conn, record, user_id or DEFAULT_USER_ID, draft_id)
         if not created:
