@@ -609,3 +609,21 @@ token 缺失 / 伪造 / 过期一律 `HTTP 401` + `code=1003` + `X-Error-Code: 1
 | `AUTH_REQUIRED` | `0` | `0` 时不校验登录态（演示模式）；设 `1` 后除 `/health`、`/auth/code`、`/auth/verify`、`/auth/me` 外的 `/api/v1` 接口都要求 `Authorization: Bearer`，未登录回 401 + `1003` |
 
 > 注意：`AUTH_REQUIRED=1` 只约束后端。前端统一请求层目前仅在 `/auth/me` 上带 token（见 `frontend/api.py::auth_me`），业务请求还没有透传 `Authorization`；开启前需先补齐前端透传，否则页面会全部 401。
+
+## 15. 2026-12 新增接口（增量）
+
+以下接口在 2026-12 的迭代中加入，均已接入前端：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/records/export` | 按 `start` / `end` / `category` 导出明细，返回 JSON（`data.items`）；前端「按当前筛选导出 Excel」再写成 `.xlsx` |
+| GET | `/stats/insights?month=YYYY-MM` | 消费洞察：当月明细 + 商户 / 类别排行 + 每日序列 + 与上月同期的基线 |
+| POST | `/records/{id}/refund` | 登记退款，需 `amount`（退款金额），关联原消费 |
+| POST | `/records/{id}/undo` | 软删除（撤销），记录保留可恢复 |
+| POST | `/records/{id}/restore` | 恢复已撤销记录 |
+| POST | `/records/{id}/aa` | 登记 AA / 垫付，需 `my_share`（本人承担金额） |
+| POST | `/records/{id}/aa/settle` | 结算待收，需 `amount` |
+| GET / POST | `/templates` | 模板列表 / 创建；`POST /templates/{id}/apply` 生成草稿 |
+| GET | `/voice/status` | 语音是否可用、引擎与上传上限 |
+
+**口径**：`records.direction` 取值 `expense / income / refund / transfer`；`/stats/*`、预算与提醒只统计 `expense`，其余方向只入账、不参与消费分析。
